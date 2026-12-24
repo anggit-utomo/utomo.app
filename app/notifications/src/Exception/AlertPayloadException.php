@@ -25,4 +25,22 @@ class AlertPayloadException extends MarkoException
             suggestion: 'Use an approved key (e.g., resource_id, generation, status, reason_code, severity).',
         );
     }
+
+    public static function invalidValueType(string $key, string $actualType): self
+    {
+        return new self(
+            message: sprintf('Alert context key "%s" has unsupported value type "%s".', $key, $actualType),
+            context: 'Outbound alert metadata only accepts scalar string, int, bool, or null values.',
+            suggestion: 'Convert the metadata field to a safe scalar value before sending the alert.',
+        );
+    }
+
+    public static function headerInjection(string $field): self
+    {
+        return new self(
+            message: sprintf('Alert field "%s" must not contain newline characters.', $field),
+            context: 'Control characters CR/LF in email header fields are rejected to prevent header injection.',
+            suggestion: 'Strip CR/LF characters from recipient, severity, and subject before sending.',
+        );
+    }
 }

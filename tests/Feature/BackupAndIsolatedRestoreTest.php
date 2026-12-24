@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use App\Audit\Service\AuditLogger;
-use App\Backup\Contract\BackupDestinationInterface;
 use App\Backup\Driver\S3BackupDestination;
 use App\Backup\Enum\BackupStatus;
 use App\Backup\Exception\BackupException;
@@ -13,7 +12,6 @@ use App\Identity\Service\AuthService;
 use App\Identity\Service\SignupService;
 use App\Provisioning\Contract\ProvisioningDriverInterface;
 use App\Provisioning\Service\ProvisioningCoordinator;
-use App\Tenancy\Exception\TenantAccessDeniedException;
 use App\Tenancy\Service\TenantService;
 use Marko\Core\Exceptions\UnsupportedFeatureException;
 use Marko\Filesystem\Contracts\DirectoryListingInterface;
@@ -224,9 +222,9 @@ it('uploads encrypted backup + manifest via S3BackupDestination, verifies isolat
             $tenantB['principal_id'],
             $created['backup_id'],
             fn (string $dump, string $targetDb): bool => true,
-        ))->toThrow(BackupException::class, 'operation "restore" failed');
+        ))->toThrow(BackupException::class, 'not found in the specified tenant');
 
-        // Isolated restore targets a brand-new utomo_restore_* database name
+        // Isolated restore targets a brand-new unique utomo_restore_* database name each run
         $restoredDb = null;
         $restoredDump = null;
         $verified = $backups->verifyIsolatedRestore(
@@ -241,10 +239,32 @@ it('uploads encrypted backup + manifest via S3BackupDestination, verifies isolat
             },
         );
 
+        $verifiedSecond = $backups->verifyIsolatedRestore(
+            $tenantA['tenant_id'],
+            $tenantA['principal_id'],
+            $created['backup_id'],
+            fn (string $dump, string $targetDb): bool => true,
+        );
+
         expect($verified['restored_verified'])->toBeTrue();
         expect($verified['status'])->toBe(BackupStatus::RestoredVerified->value);
         expect($restoredDb)->toStartWith('utomo_restore_');
+        expect($verifiedSecond['isolated_target_db'])->not->toBe($verified['isolated_target_db']);
         expect($restoredDump)->toBe($rawDump);
+
+        // Tampered manifest metadata fails integrity check before decryption
+        $manifestKey = $created['object_key'] . '.manifest.json';
+        $originalManifest = $fs->read($manifestKey);
+        $tamperedManifest = json_decode($originalManifest, true, 512, JSON_THROW_ON_ERROR);
+        $tamperedManifest['generation'] = 999;
+        $fs->write($manifestKey, json_encode($tamperedManifest, JSON_THROW_ON_ERROR));
+        expect(fn () => $backups->verifyIsolatedRestore(
+            $tenantA['tenant_id'],
+            $tenantA['principal_id'],
+            $created['backup_id'],
+            fn (): bool => true,
+        ))->toThrow(BackupException::class, 'Backup manifest metadata does not match the control-plane record.');
+        $fs->write($manifestKey, $originalManifest);
 
         // Tampered ciphertext fails checksum verification before restore runs
         $fs->write($created['object_key'], 'corrupted-bytes');

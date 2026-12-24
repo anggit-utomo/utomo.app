@@ -9,6 +9,7 @@ use App\Notifications\Enum\AlertDeliveryStatus;
 use App\Notifications\Exception\AlertPayloadException;
 use Marko\Mail\Contracts\MailerInterface;
 use Marko\Mail\Message;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 class EmailAlertChannel implements AlertChannelInterface
@@ -40,6 +41,7 @@ class EmailAlertChannel implements AlertChannelInterface
 
     public function __construct(
         private readonly MailerInterface $mailer,
+        private readonly ?LoggerInterface $logger = null,
     ) {}
 
     public function channelName(): string
@@ -52,7 +54,8 @@ class EmailAlertChannel implements AlertChannelInterface
      * @return array{
      *     channel: string,
      *     delivery_status: string,
-     *     containment_state: string
+     *     containment_state: string,
+     *     failure_reason?: string
      * }
      */
     public function send(
@@ -61,6 +64,10 @@ class EmailAlertChannel implements AlertChannelInterface
         string $severity,
         array $context = [],
     ): array {
+        $this->assertNoHeaderInjection('recipient', $recipient);
+        $this->assertNoHeaderInjection('subject', $subject);
+        $this->assertNoHeaderInjection('severity', $severity);
+
         $safeContext = $this->sanitizeContext($context);
 
         $lines = [
@@ -76,19 +83,42 @@ class EmailAlertChannel implements AlertChannelInterface
             ->subject(sprintf('[utomo.app][%s] %s', strtoupper($severity), $subject))
             ->text(implode("\n", $lines));
 
+        $failureReason = null;
         try {
             $ok = $this->mailer->send($message);
             $status = $ok ? AlertDeliveryStatus::Sent : AlertDeliveryStatus::Failed;
-        } catch (Throwable) {
+            if (!$ok) {
+                $failureReason = 'mailer_returned_false';
+            }
+        } catch (Throwable $exception) {
             $status = AlertDeliveryStatus::Failed;
+            $failureReason = $exception->getMessage();
+            $this->logger?->error('Alert email delivery failed.', [
+                'channel' => $this->channelName(),
+                'severity' => strtolower($severity),
+                'exception' => $exception::class,
+                'reason' => $failureReason,
+            ]);
         }
 
-        return [
+        $result = [
             'channel' => $this->channelName(),
             'delivery_status' => $status->value,
             // Delivery/ACK is strictly separate from incident containment.
             'containment_state' => 'separate_from_delivery',
         ];
+        if ($failureReason !== null) {
+            $result['failure_reason'] = $failureReason;
+        }
+
+        return $result;
+    }
+
+    private function assertNoHeaderInjection(string $field, string $value): void
+    {
+        if (str_contains($value, "\r") || str_contains($value, "\n")) {
+            throw AlertPayloadException::headerInjection($field);
+        }
     }
 
     /**
@@ -111,9 +141,11 @@ class EmailAlertChannel implements AlertChannelInterface
                 throw AlertPayloadException::nonAllowlistedKey((string) $key);
             }
 
-            $clean[$lower] = is_string($value) || is_int($value) || is_bool($value) || $value === null
-                ? $value
-                : (string) $value;
+            if (!is_string($value) && !is_int($value) && !is_bool($value) && $value !== null) {
+                throw AlertPayloadException::invalidValueType((string) $key, get_debug_type($value));
+            }
+
+            $clean[$lower] = $value;
         }
 
         return $clean;

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backup\Exception;
 
 use Marko\Core\Exceptions\MarkoException;
+use Throwable;
 
 class BackupException extends MarkoException
 {
@@ -44,12 +45,40 @@ class BackupException extends MarkoException
         );
     }
 
-    public static function destinationFailure(string $operation, string $reason): self
+    public static function destinationFailure(string $operation, string $reason, ?Throwable $previous = null): self
     {
         return new self(
             message: sprintf('Backup destination operation "%s" failed.', $operation),
             context: $reason,
             suggestion: 'Verify object storage endpoint, bucket, and credentials before retrying.',
+            previous: $previous,
+        );
+    }
+
+    public static function notFound(string $kind, string $id, string $tenantId): self
+    {
+        return new self(
+            message: sprintf('%s was not found in the specified tenant.', $kind),
+            context: sprintf('No %s %s belongs to tenant %s.', $kind, $id, $tenantId),
+            suggestion: 'Verify the identifier, generation, and tenant scope.',
+        );
+    }
+
+    public static function resourceDeleted(string $resourceId): self
+    {
+        return new self(
+            message: 'Cannot create a backup for a deleted database resource.',
+            context: sprintf('Database resource %s is already marked as deleted.', $resourceId),
+            suggestion: 'Only active or suspended database resources can be backed up.',
+        );
+    }
+
+    public static function manifestMismatch(string $field): self
+    {
+        return new self(
+            message: 'Backup manifest metadata does not match the control-plane record.',
+            context: sprintf('Manifest field "%s" failed integrity verification.', $field),
+            suggestion: 'Treat the backup artifact as tampered or corrupted and do not restore from it.',
         );
     }
 }

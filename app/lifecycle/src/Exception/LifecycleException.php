@@ -22,7 +22,7 @@ class LifecycleException extends MarkoException
         return new self(
             message: sprintf('Cannot transition database resource from "%s" to "%s".', $from, $to),
             context: sprintf('Database resource %s is currently in status "%s".', $resourceId, $from),
-            suggestion: 'Only ready resources can be suspended and only suspended resources can be resumed.',
+            suggestion: sprintf('Check the allowed lifecycle transitions before moving a resource from "%s" to "%s".', $from, $to),
         );
     }
 

@@ -16,6 +16,7 @@ use Marko\Core\Support\JsonEncoder;
 use Marko\Database\Connection\TransactionInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Database\Query\Sql;
+use Throwable;
 
 class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
 {
@@ -48,12 +49,17 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
         $this->transactions->transaction(function () use ($tenantId, $principalId, $databaseResourceId, $generation): void {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            $this->queryBuilder->create()
+            $affected = $this->queryBuilder->create()
                 ->table('database_resources')
                 ->where('id', '=', $databaseResourceId)
+                ->where('tenant_id', '=', $tenantId)
                 ->where('generation', '=', $generation)
                 ->where('status', '=', DatabaseResourceStatus::Ready)
                 ->update(['status' => DatabaseResourceStatus::Suspended]);
+
+            if ($affected === 0) {
+                throw LifecycleException::invalidTransition($databaseResourceId, 'unknown', DatabaseResourceStatus::Suspended->value);
+            }
 
             $this->recordAudit($tenantId, $principalId, 'database.suspended', $databaseResourceId, $generation, DatabaseResourceStatus::Suspended->value);
         });
@@ -80,12 +86,17 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
         $this->transactions->transaction(function () use ($tenantId, $principalId, $databaseResourceId, $generation): void {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            $this->queryBuilder->create()
+            $affected = $this->queryBuilder->create()
                 ->table('database_resources')
                 ->where('id', '=', $databaseResourceId)
+                ->where('tenant_id', '=', $tenantId)
                 ->where('generation', '=', $generation)
                 ->where('status', '=', DatabaseResourceStatus::Suspended)
                 ->update(['status' => DatabaseResourceStatus::Ready]);
+
+            if ($affected === 0) {
+                throw LifecycleException::invalidTransition($databaseResourceId, 'unknown', DatabaseResourceStatus::Ready->value);
+            }
 
             $this->recordAudit($tenantId, $principalId, 'database.resumed', $databaseResourceId, $generation, DatabaseResourceStatus::Ready->value);
         });
@@ -123,27 +134,44 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
                 ]);
         });
 
-        $this->driver->setLoginEnabled($resource['role_name'], false);
-        $terminated = $this->driver->terminateActiveSessions($resource['db_name'], $resource['role_name']);
-        $activeAfter = $this->pollUntilZero($resource['db_name'], $resource['role_name']);
-        if ($activeAfter > 0) {
-            throw LifecycleException::reclamationFailed($databaseResourceId, sprintf('%d active sessions remain.', $activeAfter));
-        }
+        $deprovisionStarted = false;
+        try {
+            $this->driver->setLoginEnabled($resource['role_name'], false);
+            $terminated = $this->driver->terminateActiveSessions($resource['db_name'], $resource['role_name']);
+            $activeAfter = $this->pollUntilZero($resource['db_name'], $resource['role_name']);
+            if ($activeAfter > 0) {
+                throw LifecycleException::reclamationFailed($databaseResourceId, sprintf('%d active sessions remain.', $activeAfter));
+            }
 
-        $this->driver->deprovision($resource['db_name'], $resource['role_name']);
-        $catalog = $this->driver->resourceExistsInCatalog($resource['db_name'], $resource['role_name']);
-        if ($catalog['database_exists'] || $catalog['role_exists']) {
-            throw LifecycleException::reclamationFailed($databaseResourceId, 'Database or role still present in PostgreSQL catalogs.');
+            $deprovisionStarted = true;
+            $this->driver->deprovision($resource['db_name'], $resource['role_name']);
+            $catalog = $this->driver->resourceExistsInCatalog($resource['db_name'], $resource['role_name']);
+            if ($catalog['database_exists'] || $catalog['role_exists']) {
+                throw LifecycleException::reclamationFailed($databaseResourceId, 'Database or role still present in PostgreSQL catalogs.');
+            }
+        } catch (Throwable $exception) {
+            $this->markIntentStatus(
+                $intentId,
+                $deprovisionStarted ? OperationIntentStatus::OutcomeUnknown : OperationIntentStatus::Failed,
+            );
+
+            throw $exception;
         }
 
         $this->transactions->transaction(function () use ($intentId, $tenantId, $principalId, $databaseResourceId, $generation, $terminated): void {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            $this->queryBuilder->create()
+            $affected = $this->queryBuilder->create()
                 ->table('database_resources')
                 ->where('id', '=', $databaseResourceId)
+                ->where('tenant_id', '=', $tenantId)
                 ->where('generation', '=', $generation)
+                ->where('status', '!=', DatabaseResourceStatus::Deleted)
                 ->update(['status' => DatabaseResourceStatus::Deleted]);
+
+            if ($affected === 0) {
+                throw LifecycleException::invalidTransition($databaseResourceId, DatabaseResourceStatus::Deleted->value, DatabaseResourceStatus::Deleted->value);
+            }
 
             $this->queryBuilder->create()
                 ->table('operation_intents')
@@ -162,6 +190,8 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
                     'operation_intent_id' => $intentId,
                     'database_resource_id' => $databaseResourceId,
                     'generation' => $generation,
+                    // Schema CHECK constraint on outcome_evidences.evidence_type currently allows
+                    // provision_verified, external_activation, and revocation_verified.
                     'evidence_type' => EvidenceType::RevocationVerified,
                     'summary_json' => JsonEncoder::encode([
                         'reclamation_verified' => true,
@@ -180,6 +210,21 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
             'reclamation_verified' => true,
             'terminated_sessions' => $terminated,
         ];
+    }
+
+    private function markIntentStatus(string $intentId, OperationIntentStatus $status): void
+    {
+        $this->transactions->transaction(function () use ($intentId, $status): void {
+            $this->queryBuilder->create()
+                ->table('operation_intents')
+                ->where('id', '=', $intentId)
+                ->where('status', '=', OperationIntentStatus::InProgress)
+                ->update([
+                    'status' => $status,
+                    'safe_to_redispatch' => false,
+                    'updated_at' => Sql::expr('CURRENT_TIMESTAMP'),
+                ]);
+        });
     }
 
     /**

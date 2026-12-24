@@ -31,4 +31,12 @@ it('delivers secret-free operational alert emails to Mailpit SMTP', function ():
 
     $messages = (array) json_decode((string) file_get_contents('http://127.0.0.1:8025/api/v1/messages'), true, 512, JSON_THROW_ON_ERROR);
     expect((int) ($messages['total'] ?? 0))->toBeGreaterThanOrEqual(1);
+
+    $messageId = (string) ($messages['messages'][0]['ID'] ?? '');
+    expect($messageId)->not->toBe('');
+    $detail = (array) json_decode((string) file_get_contents('http://127.0.0.1:8025/api/v1/message/' . $messageId), true, 512, JSON_THROW_ON_ERROR);
+    $body = (string) ($detail['Text'] ?? '');
+    expect((string) ($detail['Subject'] ?? ''))->toContain('[utomo.app][WARNING] Provisioning outcome unknown');
+    expect($body)->toContain('resource_id: db-alert-1');
+    expect($body)->toContain('Alert delivery does NOT confirm incident containment.');
 });

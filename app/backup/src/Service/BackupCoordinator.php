@@ -11,9 +11,11 @@ use App\Backup\Contract\BackupDestinationInterface;
 use App\Backup\Contract\BackupEnvelopeInterface;
 use App\Backup\Enum\BackupStatus;
 use App\Backup\Exception\BackupException;
+use App\Provisioning\Enum\DatabaseResourceStatus;
 use Marko\Database\Connection\TransactionInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Database\Query\Sql;
+use Throwable;
 
 class BackupCoordinator implements BackupCoordinatorInterface
 {
@@ -50,14 +52,18 @@ class BackupCoordinator implements BackupCoordinatorInterface
 
             $resource = $this->queryBuilder->create()
                 ->table('database_resources')
-                ->select('id')
+                ->select('id', 'status')
                 ->where('id', '=', $databaseResourceId)
                 ->where('tenant_id', '=', $tenantId)
                 ->where('generation', '=', $generation)
                 ->first();
 
             if ($resource === null) {
-                throw BackupException::destinationFailure('authorize', 'Database resource not found in tenant scope.');
+                throw BackupException::notFound('Database resource', $databaseResourceId, $tenantId);
+            }
+
+            if ((string) $resource['status'] === DatabaseResourceStatus::Deleted->value) {
+                throw BackupException::resourceDeleted($databaseResourceId);
             }
         });
 
@@ -88,26 +94,48 @@ class BackupCoordinator implements BackupCoordinatorInterface
 
         $this->destination->put($objectKey, $sealed['ciphertext'], $manifest);
 
-        $this->transactions->transaction(function () use ($backupId, $tenantId, $principalId, $databaseResourceId, $generation, $objectKey, $sealed): void {
-            $this->membershipChecker->assertMembership($principalId, $tenantId);
+        try {
+            $this->transactions->transaction(function () use ($backupId, $tenantId, $principalId, $databaseResourceId, $generation, $objectKey, $sealed): void {
+                $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            $this->queryBuilder->create()
-                ->table('backup_artifacts')
-                ->insert([
-                    'id' => $backupId,
-                    'tenant_id' => $tenantId,
-                    'database_resource_id' => $databaseResourceId,
-                    'generation' => $generation,
-                    'key_version' => $sealed['key_version'],
-                    'destination' => $this->destination->name(),
-                    'object_key' => $objectKey,
-                    'ciphertext_sha256' => $sealed['ciphertext_sha256'],
-                    'byte_size' => $sealed['byte_size'],
-                    'status' => BackupStatus::Uploaded,
-                ]);
+                $resource = $this->queryBuilder->create()
+                    ->table('database_resources')
+                    ->select('id', 'status')
+                    ->where('id', '=', $databaseResourceId)
+                    ->where('tenant_id', '=', $tenantId)
+                    ->where('generation', '=', $generation)
+                    ->lockForUpdate()
+                    ->first();
 
-            $this->recordAudit($tenantId, $principalId, 'backup.created', $databaseResourceId, $generation, BackupStatus::Uploaded->value);
-        });
+                if ($resource === null) {
+                    throw BackupException::notFound('Database resource', $databaseResourceId, $tenantId);
+                }
+
+                if ((string) $resource['status'] === DatabaseResourceStatus::Deleted->value) {
+                    throw BackupException::resourceDeleted($databaseResourceId);
+                }
+
+                $this->queryBuilder->create()
+                    ->table('backup_artifacts')
+                    ->insert([
+                        'id' => $backupId,
+                        'tenant_id' => $tenantId,
+                        'database_resource_id' => $databaseResourceId,
+                        'generation' => $generation,
+                        'key_version' => $sealed['key_version'],
+                        'destination' => $this->destination->name(),
+                        'object_key' => $objectKey,
+                        'ciphertext_sha256' => $sealed['ciphertext_sha256'],
+                        'byte_size' => $sealed['byte_size'],
+                        'status' => BackupStatus::Uploaded,
+                    ]);
+
+                $this->recordAudit($tenantId, $principalId, 'backup.created', $databaseResourceId, $generation, BackupStatus::Uploaded->value);
+            });
+        } catch (Throwable $exception) {
+            $this->bestEffortCleanup($objectKey);
+            throw $exception;
+        }
 
         return [
             'backup_id' => $backupId,
@@ -135,26 +163,27 @@ class BackupCoordinator implements BackupCoordinatorInterface
         string $backupArtifactId,
         callable $restoreRunner,
     ): array {
-        /** @var array{id: string, database_resource_id: string, generation: int, object_key: string, ciphertext_sha256: string} $artifact */
+        /** @var array{id: string, database_resource_id: string, generation: int, key_version: string, object_key: string, ciphertext_sha256: string} $artifact */
         $artifact = $this->transactions->transaction(function () use ($tenantId, $principalId, $backupArtifactId): array {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
 
             $row = $this->queryBuilder->create()
                 ->table('backup_artifacts')
-                ->select('id', 'database_resource_id', 'generation', 'object_key', 'ciphertext_sha256')
+                ->select('id', 'database_resource_id', 'generation', 'key_version', 'object_key', 'ciphertext_sha256')
                 ->where('id', '=', $backupArtifactId)
                 ->where('tenant_id', '=', $tenantId)
                 ->lockForUpdate()
                 ->first();
 
             if ($row === null) {
-                throw BackupException::destinationFailure('restore', 'Backup artifact not found in tenant scope.');
+                throw BackupException::notFound('Backup artifact', $backupArtifactId, $tenantId);
             }
 
             return [
                 'id' => (string) $row['id'],
                 'database_resource_id' => (string) $row['database_resource_id'],
                 'generation' => (int) $row['generation'],
+                'key_version' => (string) $row['key_version'],
                 'object_key' => (string) $row['object_key'],
                 'ciphertext_sha256' => (string) $row['ciphertext_sha256'],
             ];
@@ -162,6 +191,8 @@ class BackupCoordinator implements BackupCoordinatorInterface
 
         $downloaded = $this->destination->get($artifact['object_key']);
         $manifest = $downloaded['manifest'];
+        $this->assertManifestMatches($manifest, $tenantId, $artifact);
+
         $aad = $this->buildAad($tenantId, $artifact['database_resource_id'], $artifact['generation']);
 
         $plaintextDump = $this->envelope->decrypt(
@@ -172,8 +203,12 @@ class BackupCoordinator implements BackupCoordinatorInterface
             aad: $aad,
         );
 
-        // Always restore into a fresh isolated database name — never overwrite an active tenant DB.
-        $isolatedTargetDb = 'utomo_restore_' . substr(str_replace('-', '', $backupArtifactId), 0, 12);
+        // Always restore into a unique isolated database name — never overwrite an active tenant DB or collide on re-run.
+        $isolatedTargetDb = sprintf(
+            'utomo_restore_%s_%s',
+            substr(str_replace('-', '', $backupArtifactId), 0, 8),
+            bin2hex(random_bytes(3)),
+        );
         $restoredOk = $restoreRunner($plaintextDump, $isolatedTargetDb);
 
         if (!$restoredOk) {
@@ -183,14 +218,19 @@ class BackupCoordinator implements BackupCoordinatorInterface
         $this->transactions->transaction(function () use ($tenantId, $principalId, $artifact): void {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            $this->queryBuilder->create()
+            $affected = $this->queryBuilder->create()
                 ->table('backup_artifacts')
                 ->where('id', '=', $artifact['id'])
                 ->where('tenant_id', '=', $tenantId)
+                ->where('status', '!=', BackupStatus::Failed)
                 ->update([
                     'status' => BackupStatus::RestoredVerified,
                     'restored_verified_at' => Sql::expr('CURRENT_TIMESTAMP'),
                 ]);
+
+            if ($affected === 0) {
+                throw BackupException::destinationFailure('restore_verify', 'Backup artifact status could not be updated to restored_verified.');
+            }
 
             $this->recordAudit(
                 $tenantId,
@@ -208,6 +248,40 @@ class BackupCoordinator implements BackupCoordinatorInterface
             'status' => BackupStatus::RestoredVerified->value,
             'restored_verified' => true,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $manifest
+     * @param array{id: string, database_resource_id: string, generation: int, key_version: string, object_key: string, ciphertext_sha256: string} $artifact
+     */
+    private function assertManifestMatches(array $manifest, string $tenantId, array $artifact): void
+    {
+        $checks = [
+            'backup_id' => [$manifest['backup_id'] ?? null, $artifact['id']],
+            'tenant_id' => [$manifest['tenant_id'] ?? null, $tenantId],
+            'database_resource_id' => [$manifest['database_resource_id'] ?? null, $artifact['database_resource_id']],
+            'generation' => [$manifest['generation'] ?? null, $artifact['generation']],
+            'key_version' => [$manifest['key_version'] ?? null, $artifact['key_version']],
+            'ciphertext_sha256' => [
+                is_string($manifest['ciphertext_sha256'] ?? null) ? strtolower($manifest['ciphertext_sha256']) : null,
+                strtolower($artifact['ciphertext_sha256']),
+            ],
+        ];
+
+        foreach ($checks as $field => [$actual, $expected]) {
+            if ($actual !== $expected) {
+                throw BackupException::manifestMismatch($field);
+            }
+        }
+    }
+
+    private function bestEffortCleanup(string $objectKey): void
+    {
+        try {
+            $this->destination->delete($objectKey);
+        } catch (Throwable) {
+            // Preserve the original database failure exception.
+        }
     }
 
     private function buildAad(string $tenantId, string $databaseResourceId, int $generation): string
