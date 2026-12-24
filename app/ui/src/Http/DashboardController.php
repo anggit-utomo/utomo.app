@@ -6,6 +6,7 @@ namespace App\Ui\Http;
 
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Billing\Contract\Founding50AllocatorInterface;
+use App\Billing\Exception\Founding50Exception;
 use App\Identity\Contract\AuthServiceInterface;
 use App\Provisioning\Contract\CredentialLifecycleServiceInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
@@ -60,7 +61,15 @@ class DashboardController
             ? []
             : $this->audit->listForTenant($tenantId, $principalId);
 
+        $principal = $this->queryBuilder->create()
+            ->table('principals')
+            ->select('email_verified_at')
+            ->where('id', '=', $principalId)
+            ->first();
+        $emailVerified = ($principal['email_verified_at'] ?? null) !== null;
+
         $props = $this->viewModels->dashboardProps($allocation, $databases, $auditEvents);
+        $props['emailVerified'] = $emailVerified;
 
         return $this->inertia->render($request, 'Dashboard', $props);
     }
@@ -78,7 +87,11 @@ class DashboardController
             return Response::json(['error' => 'No tenant found for principal.'], 404);
         }
 
-        $claim = $this->founding50->claim(self::uuidV4(), $principalId, $tenantId, new DateTimeImmutable());
+        try {
+            $claim = $this->founding50->claim(self::uuidV4(), $principalId, $tenantId, new DateTimeImmutable());
+        } catch (Founding50Exception $exception) {
+            return Response::json(['error' => $exception->getMessage()], 422);
+        }
 
         return Response::json($claim, 201);
     }
@@ -136,7 +149,12 @@ class DashboardController
             return Response::json(['error' => 'No tenant found for principal.'], 404);
         }
 
-        $rotated = $this->credentials->rotate($tenantId, $principalId, $id, $generation);
+        try {
+            $rotated = $this->credentials->rotate($tenantId, $principalId, $id, $generation);
+        } catch (ProvisioningException $exception) {
+            return Response::json(['error' => $exception->getMessage()], $exception->httpStatus);
+        }
+
         $payload = $this->viewModels->oneTimeCredentialPayload($id, $rotated['version'], $rotated['one_time_password']);
 
         return Response::json([
@@ -162,7 +180,11 @@ class DashboardController
             return Response::json(['error' => 'No tenant found for principal.'], 404);
         }
 
-        $revoked = $this->credentials->revoke($tenantId, $principalId, $id, $generation);
+        try {
+            $revoked = $this->credentials->revoke($tenantId, $principalId, $id, $generation);
+        } catch (ProvisioningException $exception) {
+            return Response::json(['error' => $exception->getMessage()], $exception->httpStatus);
+        }
 
         return Response::json($revoked);
     }

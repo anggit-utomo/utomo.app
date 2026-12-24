@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { useForm } from '@inertiajs/vue3'
 
 interface AuthProvider {
   id: string
@@ -12,8 +12,14 @@ defineProps<{
   providers: AuthProvider[]
 }>()
 
-const email = ref('')
-const password = ref('')
+const form = useForm({
+  email: '',
+  password: '',
+})
+
+const submit = (): void => {
+  form.post('/login')
+}
 </script>
 
 <template>
@@ -26,12 +32,12 @@ const password = ref('')
         </p>
       </header>
 
-      <form class="space-y-4" @submit.prevent>
+      <form class="space-y-4" @submit.prevent="submit">
         <div>
           <label for="email" class="block text-sm text-[#111111]">Email address</label>
           <input
             id="email"
-            v-model="email"
+            v-model="form.email"
             type="email"
             autocomplete="email"
             required
@@ -44,7 +50,7 @@ const password = ref('')
           <label for="password" class="block text-sm text-[#111111]">Password</label>
           <input
             id="password"
-            v-model="password"
+            v-model="form.password"
             type="password"
             autocomplete="current-password"
             required
@@ -53,7 +59,7 @@ const password = ref('')
           />
         </div>
 
-        <button type="submit" class="vega-btn-primary w-full text-sm">
+        <button type="submit" :disabled="form.processing" class="vega-btn-primary w-full text-sm">
           Continue with Email
         </button>
       </form>

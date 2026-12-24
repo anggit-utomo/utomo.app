@@ -6,8 +6,10 @@ namespace App\Ui\Http;
 
 use App\Identity\Contract\AuthServiceInterface;
 use App\Identity\Contract\EmailVerificationServiceInterface;
-use App\Identity\Service\SignupService;
+use App\Identity\Contract\SignupServiceInterface;
+use App\Identity\Exception\AuthenticationException;
 use App\Ui\Contract\UiViewModelBuilderInterface;
+use Marko\Config\ConfigRepositoryInterface;
 use Marko\Inertia\Inertia;
 use Marko\Routing\Attributes\FromBody;
 use Marko\Routing\Attributes\FromQuery;
@@ -22,9 +24,10 @@ class AuthController
 {
     public function __construct(
         private readonly AuthServiceInterface $auth,
-        private readonly SignupService $signup,
+        private readonly SignupServiceInterface $signup,
         private readonly EmailVerificationServiceInterface $emailVerification,
         private readonly UiViewModelBuilderInterface $viewModels,
+        private readonly ConfigRepositoryInterface $config,
         private readonly Inertia $inertia,
         private readonly SessionInterface $session,
         private readonly RedirectorInterface $redirector,
@@ -53,32 +56,31 @@ class AuthController
     #[Get('/register', name: 'register')]
     public function showRegister(Request $request): Response
     {
-        return $this->inertia->render($request, 'Auth/Login', $this->viewModels->authProps());
+        return $this->inertia->render($request, 'Auth/Register', $this->viewModels->authProps());
     }
 
     #[Post('/register', name: 'register.store')]
     public function register(
-        Request $request,
         #[FromBody] string $email,
         #[FromBody] string $password,
         #[FromBody] string $tenantName = 'Personal',
     ): Response {
         $result = $this->signup->signup($email, $password, $tenantName);
 
-        $baseUrl = $request->header('X-Forwarded-Proto') === 'https'
-            ? 'https://' . ($request->header('Host') ?? '127.0.0.1:8000')
-            : 'http://' . ($request->header('Host') ?? '127.0.0.1:8000');
+        // Set session immediately so SMTP failure never leaves the new principal locked out.
+        $this->session->set('auth_session_id', $result['session_id']);
+        $this->session->set('principal_id', $result['principal_id']);
+        $this->session->set('tenant_id', $result['tenant_id']);
+        $this->session->set('project_id', $result['project_id']);
+
+        // Always use canonical configured APP_URL (never untrusted Host/X-Forwarded-Proto headers).
+        $baseUrl = rtrim($this->config->getString('app.url'), '/');
 
         $this->emailVerification->sendVerificationEmail(
             $result['principal_id'],
             $email,
             $baseUrl,
         );
-
-        $this->session->set('auth_session_id', $result['session_id']);
-        $this->session->set('principal_id', $result['principal_id']);
-        $this->session->set('tenant_id', $result['tenant_id']);
-        $this->session->set('project_id', $result['project_id']);
 
         return $this->redirector->toRoute('dashboard');
     }
@@ -103,7 +105,11 @@ class AuthController
     public function verifyEmail(
         #[FromQuery] string $token,
     ): Response {
-        $this->emailVerification->verifyToken($token);
+        try {
+            $this->emailVerification->verifyToken($token);
+        } catch (AuthenticationException $exception) {
+            return Response::json(['error' => $exception->getMessage()], 422);
+        }
 
         return $this->redirector->toRoute('dashboard');
     }

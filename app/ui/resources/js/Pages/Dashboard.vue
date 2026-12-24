@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { router } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
@@ -43,18 +44,81 @@ interface CredentialPayload {
   notice: string
 }
 
-const props = defineProps<{
-  founding50: Founding50Info | null
-  databases: DatabaseItem[]
-  auditEvents: AuditItem[]
-  initialCredential?: CredentialPayload | null
-}>()
+const props = withDefaults(
+  defineProps<{
+    emailVerified?: boolean
+    founding50: Founding50Info | null
+    databases: DatabaseItem[]
+    auditEvents: AuditItem[]
+    initialCredential?: CredentialPayload | null
+  }>(),
+  {
+    emailVerified: false,
+    initialCredential: null,
+  },
+)
 
 const logicalName = ref('')
+const feedback = ref<string | null>(null)
 const activeCredential = ref<CredentialPayload | null>(props.initialCredential ?? null)
 
 const dismissCredential = (): void => {
   activeCredential.value = null
+}
+
+const logout = (): void => {
+  router.post('/logout')
+}
+
+const claimFounding50 = async (): Promise<void> => {
+  const res = await fetch('/founding50/claim', { method: 'POST', headers: { Accept: 'application/json' } })
+  const data = (await res.json()) as { error?: string; slot_number?: number }
+  feedback.value = res.ok ? `Claimed Founding 50 slot #${data.slot_number}.` : (data.error ?? 'Unable to claim slot.')
+  if (res.ok) router.reload()
+}
+
+const provisionDatabase = async (): Promise<void> => {
+  if (!logicalName.value.trim()) return
+  const key = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  const res = await fetch('/databases', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      'Idempotency-Key': key,
+    },
+    body: JSON.stringify({ logicalName: logicalName.value.trim() }),
+  })
+  const data = (await res.json()) as { error?: string; status?: string }
+  feedback.value = res.ok ? `Request accepted (${data.status ?? 'accepted'}).` : (data.error ?? 'Unable to provision.')
+  if (res.ok) {
+    logicalName.value = ''
+    router.reload()
+  }
+}
+
+const rotateCredential = async (db: DatabaseItem): Promise<void> => {
+  const res = await fetch(`/databases/${db.id}/rotate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ generation: db.generation }),
+  })
+  if (res.ok) {
+    activeCredential.value = (await res.json()) as CredentialPayload
+    router.reload()
+  }
+}
+
+const revokeCredential = async (db: DatabaseItem): Promise<void> => {
+  const res = await fetch(`/databases/${db.id}/revoke`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ generation: db.generation }),
+  })
+  if (res.ok) {
+    feedback.value = `Credentials revoked for ${db.logical_name}.`
+    router.reload()
+  }
 }
 </script>
 
@@ -66,7 +130,21 @@ const dismissCredential = (): void => {
           <h1 class="text-2xl text-[#111111]">utomo.app</h1>
           <p class="text-sm text-[#525252]">Control Plane — PostgreSQL 16</p>
         </div>
+        <button type="button" class="vega-btn-secondary text-sm" @click="logout">
+          Sign out
+        </button>
       </header>
+
+      <!-- Unverified Email Banner -->
+      <section v-if="!props.emailVerified" role="status" class="vega-surface border-[#FDE68A] bg-[#FFFBEB] p-4">
+        <p class="text-sm text-[#92400E]">
+          Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 50 slot.
+        </p>
+      </section>
+
+      <p v-if="feedback" role="status" class="vega-surface p-3 text-sm text-[#111111]">
+        {{ feedback }}
+      </p>
 
       <!-- Founding 50 Banner -->
       <section v-if="props.founding50" class="vega-surface flex flex-wrap items-center justify-between gap-4 p-5">
@@ -80,6 +158,22 @@ const dismissCredential = (): void => {
           </p>
         </div>
       </section>
+      <section v-else class="vega-surface flex flex-wrap items-center justify-between gap-4 p-5">
+        <div>
+          <h2 class="text-base text-[#111111]">Founding 50</h2>
+          <p class="mt-1 text-sm text-[#525252]">
+            Claim one reserved slot (6 free Pro months starting on your first verified usable database).
+          </p>
+        </div>
+        <button
+          type="button"
+          class="vega-btn-primary text-sm"
+          :disabled="!props.emailVerified"
+          @click="claimFounding50"
+        >
+          Claim Founding 50 slot
+        </button>
+      </section>
 
       <!-- Provision Database Form -->
       <section class="vega-surface p-5">
@@ -87,7 +181,7 @@ const dismissCredential = (): void => {
         <p class="mt-1 text-sm text-[#525252]">
           Requests are accepted asynchronously (202 Accepted) with Idempotency-Key protection.
         </p>
-        <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent>
+        <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="provisionDatabase">
           <div class="min-w-[240px] flex-1">
             <label for="logical-name" class="block text-sm text-[#111111]">Logical name</label>
             <input
@@ -115,7 +209,8 @@ const dismissCredential = (): void => {
                 <th class="py-2 pr-4 font-normal">Name</th>
                 <th class="py-2 pr-4 font-normal">Generation</th>
                 <th class="py-2 pr-4 font-normal">Status</th>
-                <th class="py-2 font-normal">Activation</th>
+                <th class="py-2 pr-4 font-normal">Activation</th>
+                <th class="py-2 font-normal">Credentials</th>
               </tr>
             </thead>
             <tbody>
@@ -125,7 +220,7 @@ const dismissCredential = (): void => {
                 <td class="py-3 pr-4">
                   <StatusBadge :badge="db.badge" />
                 </td>
-                <td class="py-3">
+                <td class="py-3 pr-4">
                   <StatusBadge
                     :badge="
                       db.activated
@@ -134,9 +229,19 @@ const dismissCredential = (): void => {
                     "
                   />
                 </td>
+                <td class="py-3">
+                  <div class="flex gap-2">
+                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-xs" @click="rotateCredential(db)">
+                      Rotate
+                    </button>
+                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-xs" @click="revokeCredential(db)">
+                      Revoke
+                    </button>
+                  </div>
+                </td>
               </tr>
               <tr v-if="props.databases.length === 0">
-                <td colspan="4" class="py-6 text-center text-[#525252]">No databases provisioned yet.</td>
+                <td colspan="5" class="py-6 text-center text-[#525252]">No databases provisioned yet.</td>
               </tr>
             </tbody>
           </table>

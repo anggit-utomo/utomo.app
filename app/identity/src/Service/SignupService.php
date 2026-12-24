@@ -6,10 +6,11 @@ namespace App\Identity\Service;
 
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Identity\Contract\AuthServiceInterface;
+use App\Identity\Contract\SignupServiceInterface;
 use App\Tenancy\Contract\TenantServiceInterface;
 use Marko\Database\Connection\TransactionInterface;
 
-class SignupService
+class SignupService implements SignupServiceInterface
 {
     public function __construct(
         private readonly AuthServiceInterface $auth,
