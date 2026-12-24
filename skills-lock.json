@@ -175,6 +175,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "shadcn-vue": {
+      "commit": "834601f3d2dc8ac892d6a6966e00f1711051c706",
+      "computedHash": "a5a9b576670e98117b103e966dccb833386d4a616cd7e42d338ea8fa7c3f32fe",
+      "skillPath": "skills/shadcn-vue/SKILL.md",
+      "source": "unovue/shadcn-vue",
+      "sourceType": "github"
+    },
     "software-factory": {
       "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
       "computedHash": "2b1ea5b8cd7d5c122f1503c71326a231791908d4f0aa107f1cec57bb6255e118",
