@@ -1,6 +1,8 @@
 /vendor/
 /node_modules/
 /.marko/
+/.phpunit.cache/
+/rr
 /storage/*
 !/storage/.gitkeep
 /public/build

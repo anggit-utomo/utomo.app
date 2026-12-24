@@ -27,7 +27,8 @@
         "marko/testing": "*",
         "pestphp/pest": "^5.3",
         "marko/devai": "^0.18.0",
-        "marko/docs-fts": "^0.18.0"
+        "marko/docs-fts": "^0.18.0",
+        "spiral/roadrunner-cli": "^3.1"
     },
     "suggest": {
         "marko/database-pgsql": "PostgreSQL database driver (recommended; strong JSON, FTS, pgvector support)",
