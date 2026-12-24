@@ -7,6 +7,9 @@ use Marko\Core\Exceptions\UnsupportedFeatureException;
 use Marko\Database\Connection\ConnectionInterface;
 use Marko\Database\Connection\StatementInterface;
 use Marko\Database\Connection\TransactionInterface;
+use Marko\Database\PgSql\Query\PgSqlQueryBuilder;
+use Marko\Database\Query\QueryBuilderFactoryInterface;
+use Marko\Database\Query\QueryBuilderInterface;
 
 function controlPlanePdo(): PDO
 {
@@ -180,5 +183,17 @@ function pdoConnectionAdapter(PDO $pdo): ConnectionInterface&TransactionInterfac
         }
 
         public function afterRollback(callable $callback): void {}
+    };
+}
+
+function pdoQueryBuilderFactory(ConnectionInterface $connection): QueryBuilderFactoryInterface
+{
+    return new class($connection) implements QueryBuilderFactoryInterface {
+        public function __construct(private readonly ConnectionInterface $connection) {}
+
+        public function create(): QueryBuilderInterface
+        {
+            return new PgSqlQueryBuilder($this->connection, $this);
+        }
     };
 }

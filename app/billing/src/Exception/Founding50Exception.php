@@ -66,4 +66,18 @@ class Founding50Exception extends MarkoException
             suggestion: 'Complete database provisioning and record provision_verified evidence first.',
         );
     }
+
+    public static function tenantMismatch(string $principalId, string $allocationTenantId, string $requestedTenantId): self
+    {
+        return new self(
+            message: 'Database resource tenant does not match the Founding 50 allocation tenant.',
+            context: sprintf(
+                'Principal %s holds a Founding 50 allocation for tenant %s, not tenant %s.',
+                $principalId,
+                $allocationTenantId,
+                $requestedTenantId,
+            ),
+            suggestion: 'Verify a usable database resource inside the same tenant as the Founding 50 allocation.',
+        );
+    }
 }

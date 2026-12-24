@@ -5,6 +5,7 @@
     "type": "marko-module",
     "require": {
         "php": "^8.6.0",
+        "app/audit": "*",
         "marko/core": "*",
         "marko/config": "*",
         "marko/database": "*"

@@ -10,16 +10,24 @@ use App\Billing\Contract\Founding50AllocatorInterface;
 use App\Billing\Enum\AllocationStatus;
 use App\Billing\Exception\Founding50Exception;
 use DateTimeImmutable;
-use Marko\Database\Connection\ConnectionInterface;
 use Marko\Database\Connection\TransactionInterface;
+use Marko\Database\Query\QueryBuilderFactoryInterface;
+use Marko\Database\Query\QueryBuilderInterface;
+use Marko\Database\Query\Sql;
 
 class Founding50Allocator implements Founding50AllocatorInterface
 {
     private const int MAX_SLOTS = 50;
+
+    // Advisory lock key namespace: 50000 (billing) + 50 (Founding 50 slot allocation).
     private const int ADVISORY_LOCK_KEY = 50050;
 
+    private const string READY_STATUS = 'ready';
+
+    private const string PROVISION_VERIFIED_EVIDENCE = 'provision_verified';
+
     public function __construct(
-        private readonly ConnectionInterface $connection,
+        private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly TransactionInterface $transactions,
         private readonly MembershipCheckerInterface $membershipChecker,
         private readonly AuditLoggerInterface $auditLogger,
@@ -43,68 +51,63 @@ class Founding50Allocator implements Founding50AllocatorInterface
         string $tenantId,
         DateTimeImmutable $consentedAt,
     ): array {
-        $this->membershipChecker->assertMembership($principalId, $tenantId);
-
         /** @var array{id: string, principal_id: string, tenant_id: string, slot_number: int, status: string, benefit_started_at: ?string, benefit_expires_at: ?string, consented_at: string} $result */
         $result = $this->transactions->transaction(function () use ($allocationId, $principalId, $tenantId, $consentedAt): array {
-            // Serialize slot assignment across concurrent transactions.
-            $this->connection->query('SELECT pg_advisory_xact_lock(:key)', ['key' => self::ADVISORY_LOCK_KEY]);
+            $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            $principalRows = $this->connection->query(
-                'SELECT "email_verified_at" FROM "principals" WHERE "id" = :id LIMIT 1',
-                ['id' => $principalId],
-            );
+            // Serialize slot assignment across concurrent transactions (PostgreSQL-only advisory lock).
+            $this->queryBuilder->create()->raw('SELECT pg_advisory_xact_lock(?)', [self::ADVISORY_LOCK_KEY]);
 
-            if ($principalRows === [] || $principalRows[0]['email_verified_at'] === null) {
+            $principal = $this->queryBuilder->create()
+                ->table('principals')
+                ->select('email_verified_at')
+                ->where('id', '=', $principalId)
+                ->first();
+
+            if ($principal === null || $principal['email_verified_at'] === null) {
                 throw Founding50Exception::emailNotVerified($principalId);
             }
 
-            $existing = $this->connection->query(
-                'SELECT "id" FROM "founding50_allocations" WHERE "principal_id" = :principal_id LIMIT 1',
-                ['principal_id' => $principalId],
-            );
+            $existing = $this->queryBuilder->create()
+                ->table('founding50_allocations')
+                ->select('id')
+                ->where('principal_id', '=', $principalId)
+                ->first();
 
-            if ($existing !== []) {
+            if ($existing !== null) {
                 throw Founding50Exception::alreadyClaimed($principalId);
             }
 
-            $maxSlotRows = $this->connection->query(
-                'SELECT COALESCE(MAX("slot_number"), 0) AS max_slot FROM "founding50_allocations"',
-            );
-            $nextSlot = ((int) ($maxSlotRows[0]['max_slot'] ?? 0)) + 1;
+            $maxSlot = (int) ($this->queryBuilder->create()
+                ->table('founding50_allocations')
+                ->max('slot_number') ?? 0);
+            $nextSlot = $maxSlot + 1;
 
             if ($nextSlot > self::MAX_SLOTS) {
                 throw Founding50Exception::slotsExhausted();
             }
 
-            $consentedIso = $consentedAt->format(DATE_ATOM);
-
-            $this->connection->execute(
-                'INSERT INTO "founding50_allocations" ("id", "principal_id", "tenant_id", "slot_number", "benefit_started_at", "benefit_expires_at", "status", "consented_at") '
-                . 'VALUES (:id, :principal_id, :tenant_id, :slot_number, NULL, NULL, :status, :consented_at)',
-                [
+            $this->queryBuilder->create()
+                ->table('founding50_allocations')
+                ->insert([
                     'id' => $allocationId,
                     'principal_id' => $principalId,
                     'tenant_id' => $tenantId,
                     'slot_number' => $nextSlot,
-                    'status' => AllocationStatus::Reserved->value,
-                    'consented_at' => $consentedIso,
-                ],
-            );
+                    'benefit_started_at' => null,
+                    'benefit_expires_at' => null,
+                    'status' => AllocationStatus::Reserved,
+                    'consented_at' => $consentedAt,
+                ]);
 
-            $this->auditLogger->record(
-                id: self::uuidV4(),
+            $this->recordAudit(
                 tenantId: $tenantId,
                 principalId: $principalId,
                 action: 'founding50.claimed',
-                targetType: 'founding50_allocation',
-                targetId: $allocationId,
-                targetGeneration: null,
-                outcome: 'succeeded',
-                metadata: [
-                    'slot_number' => $nextSlot,
-                    'status' => AllocationStatus::Reserved->value,
-                ],
+                allocationId: $allocationId,
+                generation: null,
+                slotNumber: $nextSlot,
+                status: AllocationStatus::Reserved,
             );
 
             return [
@@ -115,7 +118,7 @@ class Founding50Allocator implements Founding50AllocatorInterface
                 'status' => AllocationStatus::Reserved->value,
                 'benefit_started_at' => null,
                 'benefit_expires_at' => null,
-                'consented_at' => $consentedIso,
+                'consented_at' => $consentedAt->format(DATE_ATOM),
             ];
         });
 
@@ -140,73 +143,77 @@ class Founding50Allocator implements Founding50AllocatorInterface
         string $databaseResourceId,
         int $generation,
     ): array {
-        $this->membershipChecker->assertMembership($principalId, $tenantId);
-
         /** @var array{id: string, principal_id: string, tenant_id: string, slot_number: int, status: string, benefit_started_at: string, benefit_expires_at: string, consented_at: string} $result */
         $result = $this->transactions->transaction(function () use ($principalId, $tenantId, $databaseResourceId, $generation): array {
-            $allocationRows = $this->connection->query(
-                'SELECT "id", "principal_id", "tenant_id", "slot_number", "status", "benefit_started_at", "consented_at" '
-                . 'FROM "founding50_allocations" WHERE "principal_id" = :principal_id FOR UPDATE',
-                ['principal_id' => $principalId],
-            );
+            $this->membershipChecker->assertMembership($principalId, $tenantId);
 
-            if ($allocationRows === []) {
+            $allocation = $this->queryBuilder->create()
+                ->table('founding50_allocations')
+                ->select('id', 'principal_id', 'tenant_id', 'slot_number', 'status', 'benefit_started_at', 'consented_at')
+                ->where('principal_id', '=', $principalId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($allocation === null) {
                 throw Founding50Exception::allocationNotFound($principalId);
             }
 
-            $allocation = $allocationRows[0];
+            if ((string) $allocation['tenant_id'] !== $tenantId) {
+                throw Founding50Exception::tenantMismatch($principalId, (string) $allocation['tenant_id'], $tenantId);
+            }
+
             if ($allocation['benefit_started_at'] !== null || (string) $allocation['status'] !== AllocationStatus::Reserved->value) {
                 throw Founding50Exception::alreadyStarted($principalId);
             }
 
-            $verifiedRows = $this->connection->query(
-                'SELECT 1 FROM "database_resources" dr '
-                . 'INNER JOIN "outcome_evidences" oe '
-                . 'ON oe."database_resource_id" = dr."id" AND oe."generation" = dr."generation" '
-                . 'WHERE dr."id" = :resource_id AND dr."tenant_id" = :tenant_id AND dr."generation" = :generation '
-                . 'AND dr."status" = :ready_status AND oe."evidence_type" = :evidence_type LIMIT 1',
-                [
-                    'resource_id' => $databaseResourceId,
-                    'tenant_id' => $tenantId,
-                    'generation' => $generation,
-                    'ready_status' => 'ready',
-                    'evidence_type' => 'provision_verified',
-                ],
-            );
+            $verified = $this->queryBuilder->create()
+                ->table('database_resources')
+                ->select('id')
+                ->where('id', '=', $databaseResourceId)
+                ->where('tenant_id', '=', $tenantId)
+                ->where('generation', '=', $generation)
+                ->where('status', '=', self::READY_STATUS)
+                ->whereExists(function (QueryBuilderInterface $sub) use ($databaseResourceId, $generation): void {
+                    $sub->table('outcome_evidences')
+                        ->select('id')
+                        ->where('database_resource_id', '=', $databaseResourceId)
+                        ->where('generation', '=', $generation)
+                        ->where('evidence_type', '=', self::PROVISION_VERIFIED_EVIDENCE);
+                })
+                ->first();
 
-            if ($verifiedRows === []) {
+            if ($verified === null) {
                 throw Founding50Exception::noVerifiedUsableDatabase($tenantId, $databaseResourceId, $generation);
             }
 
-            $updatedRows = $this->connection->query(
-                'UPDATE "founding50_allocations" '
-                . 'SET "status" = :status, '
-                . '"benefit_started_at" = CURRENT_TIMESTAMP, '
-                . '"benefit_expires_at" = CURRENT_TIMESTAMP + INTERVAL \'6 months\' '
-                . 'WHERE "id" = :id '
-                . 'RETURNING "id", "principal_id", "tenant_id", "slot_number", "status", "benefit_started_at", "benefit_expires_at", "consented_at"',
-                [
-                    'id' => (string) $allocation['id'],
-                    'status' => AllocationStatus::Active->value,
-                ],
-            );
+            $updatedRows = $this->queryBuilder->create()
+                ->table('founding50_allocations')
+                ->where('id', '=', (string) $allocation['id'])
+                ->where('status', '=', AllocationStatus::Reserved)
+                ->updateReturning(
+                    [
+                        'status' => AllocationStatus::Active,
+                        'benefit_started_at' => Sql::expr('CURRENT_TIMESTAMP'),
+                        'benefit_expires_at' => Sql::expr("CURRENT_TIMESTAMP + INTERVAL '6 months'"),
+                    ],
+                    ['id', 'principal_id', 'tenant_id', 'slot_number', 'status', 'benefit_started_at', 'benefit_expires_at', 'consented_at'],
+                );
+
+            if ($updatedRows === []) {
+                throw Founding50Exception::alreadyStarted($principalId);
+            }
 
             $row = $updatedRows[0];
 
-            $this->auditLogger->record(
-                id: self::uuidV4(),
+            $this->recordAudit(
                 tenantId: (string) $row['tenant_id'],
                 principalId: $principalId,
                 action: 'founding50.benefit_started',
-                targetType: 'founding50_allocation',
-                targetId: (string) $row['id'],
-                targetGeneration: $generation,
-                outcome: 'succeeded',
-                metadata: [
-                    'slot_number' => (int) $row['slot_number'],
-                    'status' => AllocationStatus::Active->value,
-                    'resource_id' => $databaseResourceId,
-                ],
+                allocationId: (string) $row['id'],
+                generation: $generation,
+                slotNumber: (int) $row['slot_number'],
+                status: AllocationStatus::Active,
+                extraMetadata: ['resource_id' => $databaseResourceId],
             );
 
             return [
@@ -228,31 +235,24 @@ class Founding50Allocator implements Founding50AllocatorInterface
     {
         /** @var int $count */
         $count = $this->transactions->transaction(function (): int {
-            $expiredRows = $this->connection->query(
-                'UPDATE "founding50_allocations" '
-                . 'SET "status" = :expired_status '
-                . 'WHERE "status" = :active_status AND "benefit_expires_at" <= CURRENT_TIMESTAMP '
-                . 'RETURNING "id", "tenant_id", "principal_id", "slot_number"',
-                [
-                    'expired_status' => AllocationStatus::ExpiredGrace->value,
-                    'active_status' => AllocationStatus::Active->value,
-                ],
-            );
+            $expiredRows = $this->queryBuilder->create()
+                ->table('founding50_allocations')
+                ->where('status', '=', AllocationStatus::Active)
+                ->whereRaw('"benefit_expires_at" <= CURRENT_TIMESTAMP')
+                ->updateReturning(
+                    ['status' => AllocationStatus::ExpiredGrace],
+                    ['id', 'tenant_id', 'principal_id', 'slot_number'],
+                );
 
             foreach ($expiredRows as $row) {
-                $this->auditLogger->record(
-                    id: self::uuidV4(),
+                $this->recordAudit(
                     tenantId: (string) $row['tenant_id'],
                     principalId: (string) $row['principal_id'],
                     action: 'founding50.expired_grace',
-                    targetType: 'founding50_allocation',
-                    targetId: (string) $row['id'],
-                    targetGeneration: null,
-                    outcome: 'succeeded',
-                    metadata: [
-                        'slot_number' => (int) $row['slot_number'],
-                        'status' => AllocationStatus::ExpiredGrace->value,
-                    ],
+                    allocationId: (string) $row['id'],
+                    generation: null,
+                    slotNumber: (int) $row['slot_number'],
+                    status: AllocationStatus::ExpiredGrace,
                 );
             }
 
@@ -267,13 +267,41 @@ class Founding50Allocator implements Founding50AllocatorInterface
      */
     public function findForPrincipal(string $principalId): ?array
     {
-        $rows = $this->connection->query(
-            'SELECT "id", "principal_id", "tenant_id", "slot_number", "status", "benefit_started_at", "benefit_expires_at", "consented_at", "created_at" '
-            . 'FROM "founding50_allocations" WHERE "principal_id" = :principal_id LIMIT 1',
-            ['principal_id' => $principalId],
-        );
+        return $this->queryBuilder->create()
+            ->table('founding50_allocations')
+            ->select('id', 'principal_id', 'tenant_id', 'slot_number', 'status', 'benefit_started_at', 'benefit_expires_at', 'consented_at', 'created_at')
+            ->where('principal_id', '=', $principalId)
+            ->first();
+    }
 
-        return $rows[0] ?? null;
+    /**
+     * @param array<string, string|int|bool|null> $extraMetadata
+     */
+    private function recordAudit(
+        string $tenantId,
+        string $principalId,
+        string $action,
+        string $allocationId,
+        ?int $generation,
+        int $slotNumber,
+        AllocationStatus $status,
+        array $extraMetadata = [],
+    ): void {
+        $this->auditLogger->record(
+            id: self::uuidV4(),
+            tenantId: $tenantId,
+            principalId: $principalId,
+            action: $action,
+            targetType: 'founding50_allocation',
+            targetId: $allocationId,
+            targetGeneration: $generation,
+            outcome: 'succeeded',
+            metadata: [
+                'slot_number' => $slotNumber,
+                'status' => $status->value,
+                ...$extraMetadata,
+            ],
+        );
     }
 
     private static function uuidV4(): string
