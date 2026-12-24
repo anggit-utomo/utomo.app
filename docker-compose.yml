@@ -1,0 +1,73 @@
+services:
+  control_plane_pg:
+    image: postgres:16-alpine
+    container_name: utomo_control_plane_pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: utomo_control
+      POSTGRES_USER: utomo_control_admin
+      POSTGRES_PASSWORD: utomo_control_local_password
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - control_plane_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U utomo_control_admin -d utomo_control"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  tenant_plane_pg:
+    image: postgres:16-alpine
+    container_name: utomo_tenant_plane_pg
+    restart: unless-stopped
+    command:
+      - "postgres"
+      - "-c"
+      - "log_connections=on"
+      - "-c"
+      - "log_disconnections=on"
+      - "-c"
+      - "log_destination=stderr"
+      - "-c"
+      - "log_statement=none"
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: utomo_tenant_admin
+      POSTGRES_PASSWORD: utomo_tenant_local_password
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - tenant_plane_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U utomo_tenant_admin -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: utomo_mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: utomo_rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: utomo_rustfs_key
+      RUSTFS_SECRET_KEY: utomo_rustfs_local_secret
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - rustfs_data:/data
+
+volumes:
+  control_plane_pg_data:
+  tenant_plane_pg_data:
+  rustfs_data:

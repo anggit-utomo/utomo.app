@@ -98,3 +98,18 @@ For "how X works" depth (DI resolution, plugin sortOrder, route rules, scoped-co
 - **Services:** use the fakes of `marko/testing` (`FakeMailer`, `FakeQueue`, `FakeCache`, `FakeClock`, ...), not mocks. [All fakes](https://marko.build/docs/packages/testing/)
 
 <!-- END marko:devai -->
+
+## Agent skills
+
+### Issue tracker
+
+Local markdown files under `.scratch/<feature-slug>/` (`spec.md` and `issues/<NN>-<slug>.md`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+

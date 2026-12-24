@@ -13,7 +13,14 @@
         "marko/database-pgsql": "^0.18.0",
         "marko/errors-simple": "^0.18.0",
         "marko/encryption-openssl": "^0.18.0",
-        "marko/authentication-token": "^0.18.0"
+        "marko/authentication-token": "^0.18.0",
+        "marko/inertia-vue": "^0.18.0",
+        "marko/roadrunner": "^0.18.0",
+        "marko/session-database": "^0.18.0",
+        "marko/cache-file": "^0.18.0",
+        "marko/queue-database": "^0.18.0",
+        "marko/filesystem-s3": "^0.18.0",
+        "marko/mail-smtp": "^0.18.0"
     },
     "require-dev": {
         "marko/devserver": "*",

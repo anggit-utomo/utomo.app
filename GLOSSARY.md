@@ -1,0 +1,51 @@
+# utomo.app (PaaS — PostgreSQL)
+
+Developer-first PostgreSQL Database-as-a-Service (DBaaS) comprising Platform Core, Database Cloud, and Database Studio.
+
+## Identity, Tenancy & Commercial
+
+**Principal**:
+An authenticated human user or service identity that initiates platform actions.
+_Avoid_: Account, user account, login
+
+**Tenant**:
+The ownership, security-isolation, and commercial billing boundary that owns **Projects** (either personal or organization-scoped).
+_Avoid_: Account, workspace, customer record
+
+**Project**:
+A logical grouping of **Database Resources** owned by exactly one **Tenant** at a time.
+_Avoid_: Environment, app, folder
+
+**Payer**:
+The party commercially responsible for a **Tenant**'s charges or benefits; distinct from resource ownership and native PostgreSQL authority.
+_Avoid_: Owner, billing user
+
+**Founding 50**:
+The promotional beta cohort granting the first 50 eligible **Tenants** six free Pro months (maximum 300 subscription-months total), with no automatic paid conversion upon expiry.
+_Avoid_: Unlimited free tier, lifetime beta
+
+## Database Cloud & Lifecycle
+
+**Database Resource**:
+A managed PostgreSQL logical database belonging to a **Project**, identified by both a stable identifier and its current **Generation**.
+_Avoid_: DB name, instance name, endpoint
+
+**Generation**:
+The monotonic version identifying a distinct lifecycle incarnation of a **Database Resource**, ensuring stale commands or credentials cannot target a recreated resource that reuses the same name.
+_Avoid_: Version, revision
+
+**Activation**:
+A qualifying authenticated external PostgreSQL connection to a **Database Resource** after independently verified provisioning. Signup, payment, internal health probes, and Studio-only activity do not qualify.
+_Avoid_: Onboarding complete, ready, first login
+
+**Operation Intent**:
+A durable, authorized request to mutate platform or database state, recorded independently of execution attempts, acknowledgements, and verified outcomes.
+_Avoid_: Job, task, command
+
+**Outcome Evidence**:
+An independently attributable observation of the actual resulting state on the data plane or external system, separate from an acknowledgement or desired state.
+_Avoid_: Status flag, webhook ACK
+
+**Redacted Audit Event**:
+An append-only, attributable record of an actor, scope, generation, and outcome that strictly excludes raw SQL, literals, parameters, customer rows, credentials, and payment secrets.
+_Avoid_: Debug log, request log
