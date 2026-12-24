@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ui\Http;
+
+use App\Identity\Contract\AuthServiceInterface;
+use App\Identity\Contract\EmailVerificationServiceInterface;
+use App\Identity\Service\SignupService;
+use App\Ui\Contract\UiViewModelBuilderInterface;
+use Marko\Inertia\Inertia;
+use Marko\Routing\Attributes\FromBody;
+use Marko\Routing\Attributes\FromQuery;
+use Marko\Routing\Attributes\Get;
+use Marko\Routing\Attributes\Post;
+use Marko\Routing\Http\Request;
+use Marko\Routing\Http\Response;
+use Marko\Routing\RedirectorInterface;
+use Marko\Session\Contracts\SessionInterface;
+
+class AuthController
+{
+    public function __construct(
+        private readonly AuthServiceInterface $auth,
+        private readonly SignupService $signup,
+        private readonly EmailVerificationServiceInterface $emailVerification,
+        private readonly UiViewModelBuilderInterface $viewModels,
+        private readonly Inertia $inertia,
+        private readonly SessionInterface $session,
+        private readonly RedirectorInterface $redirector,
+    ) {}
+
+    #[Get('/login', name: 'login')]
+    public function showLogin(Request $request): Response
+    {
+        return $this->inertia->render($request, 'Auth/Login', $this->viewModels->authProps());
+    }
+
+    #[Post('/login', name: 'login.store')]
+    public function login(
+        #[FromBody] string $email,
+        #[FromBody] string $password,
+    ): Response {
+        $principalId = $this->auth->verifyCredentials($email, $password);
+        $sessionId = $this->auth->issueSession($principalId);
+
+        $this->session->set('auth_session_id', $sessionId);
+        $this->session->set('principal_id', $principalId);
+
+        return $this->redirector->toRoute('dashboard');
+    }
+
+    #[Get('/register', name: 'register')]
+    public function showRegister(Request $request): Response
+    {
+        return $this->inertia->render($request, 'Auth/Login', $this->viewModels->authProps());
+    }
+
+    #[Post('/register', name: 'register.store')]
+    public function register(
+        Request $request,
+        #[FromBody] string $email,
+        #[FromBody] string $password,
+        #[FromBody] string $tenantName = 'Personal',
+    ): Response {
+        $result = $this->signup->signup($email, $password, $tenantName);
+
+        $baseUrl = $request->header('X-Forwarded-Proto') === 'https'
+            ? 'https://' . ($request->header('Host') ?? '127.0.0.1:8000')
+            : 'http://' . ($request->header('Host') ?? '127.0.0.1:8000');
+
+        $this->emailVerification->sendVerificationEmail(
+            $result['principal_id'],
+            $email,
+            $baseUrl,
+        );
+
+        $this->session->set('auth_session_id', $result['session_id']);
+        $this->session->set('principal_id', $result['principal_id']);
+        $this->session->set('tenant_id', $result['tenant_id']);
+        $this->session->set('project_id', $result['project_id']);
+
+        return $this->redirector->toRoute('dashboard');
+    }
+
+    #[Post('/logout', name: 'logout')]
+    public function logout(): Response
+    {
+        $sessionId = $this->session->get('auth_session_id');
+        if (is_string($sessionId) && $sessionId !== '') {
+            $this->auth->revokeSession($sessionId);
+        }
+
+        $this->session->forget('auth_session_id');
+        $this->session->forget('principal_id');
+        $this->session->forget('tenant_id');
+        $this->session->forget('project_id');
+
+        return $this->redirector->toRoute('login');
+    }
+
+    #[Get('/verify-email', name: 'verify-email')]
+    public function verifyEmail(
+        #[FromQuery] string $token,
+    ): Response {
+        $this->emailVerification->verifyToken($token);
+
+        return $this->redirector->toRoute('dashboard');
+    }
+}
