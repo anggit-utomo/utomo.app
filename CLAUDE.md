@@ -101,7 +101,7 @@ For "how X works" depth (DI resolution, plugin sortOrder, route rules, scoped-co
 
 ## Project Architecture & Recurring Guardrails (`utomo.app`)
 
-Keep this section synced across `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md`. Never edit between `<!-- BEGIN marko:devai -->` and `<!-- END marko:devai -->`.
+`CLAUDE.md` is the single source of truth (`AGENTS.md` and `GEMINI.md` both import `@CLAUDE.md`). Never edit between `<!-- BEGIN marko:devai -->` and `<!-- END marko:devai -->`.
 
 ### Query Builder & Marko API First
 - **Inject `QueryBuilderFactoryInterface`** for queries instead of raw `ConnectionInterface` SQL. Use fluent `table()`, `select()`, `where()`, `whereExists()`, `lockForUpdate()`, `insert()`, `update()`, `updateReturning()`, and `max()`. Use `Sql::expr()` for database-computed values (`CURRENT_TIMESTAMP`, intervals, increments).
