@@ -68,7 +68,10 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
                 $this->bestEffortCleanup($dbName, $roleName, $dbCreated, $roleCreated);
             }
 
-            throw ProvisioningException::driverFailure('provision', $exception);
+            throw ProvisioningException::driverFailure(
+                operation: 'provision',
+                sanitizedContext: $this->redactSecret($exception->getMessage(), $password),
+            );
         }
     }
 
@@ -99,7 +102,10 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
                 $admin->quote($newPassword),
             ));
         } catch (Throwable $exception) {
-            throw ProvisioningException::driverFailure('rotate_password', $exception);
+            throw ProvisioningException::driverFailure(
+                operation: 'rotate_password',
+                sanitizedContext: $this->redactSecret($exception->getMessage(), $newPassword),
+            );
         }
     }
 
@@ -195,6 +201,15 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
     private function quoteIdentifier(string $identifier): string
     {
         return '"' . $identifier . '"';
+    }
+
+    private function redactSecret(string $message, string $secret): string
+    {
+        if ($secret === '') {
+            return $message;
+        }
+
+        return str_replace($secret, '[REDACTED]', $message);
     }
 
     private function assertValidIdentifier(string $identifier): void

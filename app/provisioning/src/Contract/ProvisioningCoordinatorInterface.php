@@ -32,7 +32,8 @@ interface ProvisioningCoordinatorInterface
      *     generation: int,
      *     intent_status: string,
      *     resource_status: string,
-     *     safe_to_redispatch: bool
+     *     safe_to_redispatch: bool,
+     *     one_time_password?: string
      * }
      */
     public function executeProvisionIntent(string $intentId): array;

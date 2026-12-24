@@ -210,7 +210,8 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
      *     generation: int,
      *     intent_status: string,
      *     resource_status: string,
-     *     safe_to_redispatch: bool
+     *     safe_to_redispatch: bool,
+     *     one_time_password?: string
      * }
      */
     public function executeProvisionIntent(string $intentId): array
@@ -284,8 +285,8 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
             return $this->markOutcomeUnknown($context, $exception->getMessage());
         }
 
-        /** @var array{intent_id: string, database_resource_id: string, generation: int, intent_status: string, resource_status: string, safe_to_redispatch: bool} $completed */
-        $completed = $this->transactions->transaction(function () use ($context): array {
+        /** @var array{intent_id: string, database_resource_id: string, generation: int, intent_status: string, resource_status: string, safe_to_redispatch: bool, one_time_password: string} $completed */
+        $completed = $this->transactions->transaction(function () use ($context, $initialPassword): array {
             $this->queryBuilder->create()
                 ->table('database_resources')
                 ->where('id', '=', $context['resource_id'])
@@ -338,13 +339,16 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 status: DatabaseResourceStatus::Ready->value,
             );
 
-            return $this->executionResponse(
-                intentId: $context['intent_id'],
-                resourceId: $context['resource_id'],
-                generation: $context['generation'],
-                intentStatus: OperationIntentStatus::Succeeded->value,
-                resourceStatus: DatabaseResourceStatus::Ready->value,
-            );
+            return [
+                ...$this->executionResponse(
+                    intentId: $context['intent_id'],
+                    resourceId: $context['resource_id'],
+                    generation: $context['generation'],
+                    intentStatus: OperationIntentStatus::Succeeded->value,
+                    resourceStatus: DatabaseResourceStatus::Ready->value,
+                ),
+                'one_time_password' => $initialPassword,
+            ];
         });
 
         return $completed;

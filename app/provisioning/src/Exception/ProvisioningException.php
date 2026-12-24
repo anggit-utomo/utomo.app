@@ -74,6 +74,21 @@ class ProvisioningException extends MarkoException
         );
     }
 
+    public static function databaseResourceNotFound(string $tenantId, string $resourceId, int $generation): self
+    {
+        return new self(
+            message: 'Database resource was not found in the specified tenant.',
+            context: sprintf(
+                'No database resource %s (generation %d) belongs to tenant %s.',
+                $resourceId,
+                $generation,
+                $tenantId,
+            ),
+            suggestion: 'Verify the database resource ID, generation, and tenant scope.',
+            httpStatus: 404,
+        );
+    }
+
     public static function intentNotFound(string $intentId): self
     {
         return new self(
@@ -109,14 +124,14 @@ class ProvisioningException extends MarkoException
         );
     }
 
-    public static function driverFailure(string $operation, Throwable $previous): self
+    public static function driverFailure(string $operation, ?Throwable $previous = null, ?string $sanitizedContext = null): self
     {
         return new self(
             message: sprintf('Provisioning driver operation "%s" failed.', $operation),
-            context: $previous->getMessage(),
+            context: $sanitizedContext ?? $previous?->getMessage() ?? 'Driver operation failed.',
             suggestion: 'Inspect tenant-plane PostgreSQL health and credentials before retrying.',
             httpStatus: 500,
-            previous: $previous,
+            previous: $sanitizedContext === null ? $previous : null,
         );
     }
 }

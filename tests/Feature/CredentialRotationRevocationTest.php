@@ -11,6 +11,7 @@ use App\Provisioning\Enum\EvidenceType;
 use App\Provisioning\Service\CredentialLifecycleService;
 use App\Provisioning\Service\ProvisioningCoordinator;
 use App\Tenancy\Service\TenantService;
+use Marko\Core\Exceptions\UnsupportedFeatureException;
 
 function credentialTenantPdoFactory(): Closure
 {
@@ -58,7 +59,8 @@ it('rotates and revokes credentials with real session termination, zero-session 
                 'rot-db',
                 'idem-key-rot',
             );
-            $coordinator->executeProvisionIntent($accepted['intent_id']);
+            $provisioned = $coordinator->executeProvisionIntent($accepted['intent_id']);
+            expect($provisioned['one_time_password'])->toBeString()->not->toBeEmpty();
 
             $resource = $qb->create()
                 ->table('database_resources')
@@ -68,11 +70,26 @@ it('rotates and revokes credentials with real session termination, zero-session 
             $dbName = (string) $resource['db_name'];
             $roleName = (string) $resource['role_name'];
 
-            // Rotate once to obtain a known password and open a real active connection
+            // Open a real active connection with the initial one-time password
+            $initialSession = $factory($dbName, $roleName, $provisioned['one_time_password']);
+            expect((int) $initialSession->query('SELECT 1')->fetchColumn())->toBe(1);
+            expect($driver->countActiveSessions($dbName, $roleName))->toBe(1);
+
+            // First rotation terminates the initial live session and creates version 2
             $firstRotation = $credentials->rotate($user['tenant_id'], $user['principal_id'], $accepted['database_resource_id'], 1);
             expect($firstRotation['version'])->toBe(2);
+            expect($firstRotation['terminated_sessions'])->toBe(1);
             expect($firstRotation['revocation_verified'])->toBeTrue();
             expect($firstRotation['active_sessions_after'])->toBe(0);
+            expect(fn () => $initialSession->query('SELECT 1'))->toThrow(PDOException::class);
+
+            // Immediately after rotate(), version 1 is revoked+verified while version 2 is active (unrevoked & unverified)
+            $v1 = $qb->create()->table('credential_refs')->select('revoked_at', 'revocation_verified_at')->where('database_resource_id', '=', $accepted['database_resource_id'])->where('version', '=', 1)->first();
+            $v2 = $qb->create()->table('credential_refs')->select('revoked_at', 'revocation_verified_at')->where('database_resource_id', '=', $accepted['database_resource_id'])->where('version', '=', 2)->first();
+            expect($v1['revoked_at'])->not->toBeNull();
+            expect($v1['revocation_verified_at'])->not->toBeNull();
+            expect($v2['revoked_at'])->toBeNull();
+            expect($v2['revocation_verified_at'])->toBeNull();
 
             $activeSession = $factory($dbName, $roleName, $firstRotation['one_time_password']);
             expect((int) $activeSession->query('SELECT 1')->fetchColumn())->toBe(1);
@@ -89,11 +106,16 @@ it('rotates and revokes credentials with real session termination, zero-session 
             expect($driver->verifyConnectivity($dbName, $roleName, $firstRotation['one_time_password']))->toBeFalse();
             expect($driver->verifyConnectivity($dbName, $roleName, $secondRotation['one_time_password']))->toBeTrue();
 
-            // Audit logs must never contain plaintext passwords
-            $events = $audit->listForTenant($user['tenant_id'], $user['principal_id']);
-            $allAuditJson = json_encode($events, JSON_THROW_ON_ERROR);
-            expect($allAuditJson)->not->toContain($firstRotation['one_time_password']);
-            expect($allAuditJson)->not->toContain($secondRotation['one_time_password']);
+            // Audit logs, credential_refs, and outcome_evidences must never contain plaintext passwords
+            $allSecrets = [$provisioned['one_time_password'], $firstRotation['one_time_password'], $secondRotation['one_time_password']];
+            $allAuditJson = json_encode($audit->listForTenant($user['tenant_id'], $user['principal_id']), JSON_THROW_ON_ERROR);
+            $allCredRefsJson = json_encode($qb->create()->table('credential_refs')->where('database_resource_id', '=', $accepted['database_resource_id'])->get(), JSON_THROW_ON_ERROR);
+            $allEvidenceJson = json_encode($qb->create()->table('outcome_evidences')->where('database_resource_id', '=', $accepted['database_resource_id'])->get(), JSON_THROW_ON_ERROR);
+            foreach ($allSecrets as $secret) {
+                expect($allAuditJson)->not->toContain($secret);
+                expect($allCredRefsJson)->not->toContain($secret);
+                expect($allEvidenceJson)->not->toContain($secret);
+            }
 
             // Revoke while another real active connection is open
             $liveBeforeRevoke = $factory($dbName, $roleName, $secondRotation['one_time_password']);
@@ -157,7 +179,14 @@ it('leaves revocation_verified_at NULL when active sessions remain above zero', 
                 return 1;
             }
 
-            public function deprovision(string $dbName, string $roleName): void {}
+            public function deprovision(string $dbName, string $roleName): void
+            {
+                throw UnsupportedFeatureException::forDriver(
+                    feature: 'deprovision',
+                    driver: 'lingering-test-driver',
+                    suggestion: 'Use SharedClusterPgsqlDriver when deprovisioning real databases.',
+                );
+            }
         };
 
         $coordinator = new ProvisioningCoordinator($qb, $conn, $tenancy, $audit, $lingeringDriver);
@@ -172,6 +201,11 @@ it('leaves revocation_verified_at NULL when active sessions remain above zero', 
             'idem-key-linger',
         );
         $coordinator->executeProvisionIntent($accepted['intent_id']);
+
+        // Both rotate() and revoke() must keep revocation_verified_at NULL while active sessions remain > 0
+        $rotateResult = $credentials->rotate($user['tenant_id'], $user['principal_id'], $accepted['database_resource_id'], 1);
+        expect($rotateResult['revocation_verified'])->toBeFalse();
+        expect($rotateResult['active_sessions_after'])->toBe(1);
 
         $result = $credentials->revoke($user['tenant_id'], $user['principal_id'], $accepted['database_resource_id'], 1);
         expect($result['revocation_verified'])->toBeFalse();
