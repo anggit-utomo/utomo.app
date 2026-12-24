@@ -89,6 +89,16 @@ function queueNoopDriver(): ProvisioningDriverInterface
             return 0;
         }
 
+        public function setLoginEnabled(string $roleName, bool $enabled): void
+        {
+            throw UnsupportedFeatureException::forDriver('set_login_enabled', 'queue-noop-stub', 'Not used in queue dispatch test.');
+        }
+
+        public function resourceExistsInCatalog(string $dbName, string $roleName): array
+        {
+            throw UnsupportedFeatureException::forDriver('resource_exists_in_catalog', 'queue-noop-stub', 'Not used in queue dispatch test.');
+        }
+
         public function deprovision(string $dbName, string $roleName): void
         {
             throw UnsupportedFeatureException::forDriver('deprovision', 'queue-noop-stub', 'Not used in queue dispatch test.');

@@ -155,6 +155,47 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
         }
     }
 
+    public function setLoginEnabled(string $roleName, bool $enabled): void
+    {
+        $this->assertValidIdentifier($roleName);
+
+        try {
+            $admin = $this->adminConnection();
+            $clause = $enabled ? 'LOGIN' : 'NOLOGIN';
+            $admin->exec(sprintf('ALTER ROLE %s WITH %s', $this->quoteIdentifier($roleName), $clause));
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('set_login_enabled', $exception);
+        }
+    }
+
+    /**
+     * @return array{database_exists: bool, role_exists: bool}
+     */
+    public function resourceExistsInCatalog(string $dbName, string $roleName): array
+    {
+        $this->assertValidIdentifier($dbName);
+        $this->assertValidIdentifier($roleName);
+
+        try {
+            $admin = $this->adminConnection();
+
+            $dbStmt = $admin->prepare('SELECT 1 FROM pg_database WHERE datname = :db_name LIMIT 1');
+            $dbStmt->execute(['db_name' => $dbName]);
+            $dbExists = $dbStmt->fetchColumn() !== false;
+
+            $roleStmt = $admin->prepare('SELECT 1 FROM pg_roles WHERE rolname = :role_name LIMIT 1');
+            $roleStmt->execute(['role_name' => $roleName]);
+            $roleExists = $roleStmt->fetchColumn() !== false;
+
+            return [
+                'database_exists' => $dbExists,
+                'role_exists' => $roleExists,
+            ];
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('catalog_check', $exception);
+        }
+    }
+
     public function deprovision(string $dbName, string $roleName): void
     {
         $this->assertValidIdentifier($dbName);

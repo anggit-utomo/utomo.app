@@ -16,5 +16,12 @@ interface ProvisioningDriverInterface
 
     public function countActiveSessions(string $dbName, string $roleName): int;
 
+    public function setLoginEnabled(string $roleName, bool $enabled): void;
+
+    /**
+     * @return array{database_exists: bool, role_exists: bool}
+     */
+    public function resourceExistsInCatalog(string $dbName, string $roleName): array;
+
     public function deprovision(string $dbName, string $roleName): void;
 }

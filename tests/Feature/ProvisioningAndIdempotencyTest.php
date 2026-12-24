@@ -51,6 +51,13 @@ function noopProvisioningDriver(): ProvisioningDriverInterface
             return 0;
         }
 
+        public function setLoginEnabled(string $roleName, bool $enabled): void {}
+
+        public function resourceExistsInCatalog(string $dbName, string $roleName): array
+        {
+            return ['database_exists' => false, 'role_exists' => false];
+        }
+
         public function deprovision(string $dbName, string $roleName): void {}
     };
 }
@@ -145,6 +152,13 @@ it('sets outcome_unknown and blocks blind retry on ambiguous driver failure', fu
             public function countActiveSessions(string $dbName, string $roleName): int
             {
                 return 0;
+            }
+
+            public function setLoginEnabled(string $roleName, bool $enabled): void {}
+
+            public function resourceExistsInCatalog(string $dbName, string $roleName): array
+            {
+                return ['database_exists' => false, 'role_exists' => false];
             }
 
             public function deprovision(string $dbName, string $roleName): void {}

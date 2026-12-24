@@ -179,6 +179,16 @@ it('leaves revocation_verified_at NULL when active sessions remain above zero', 
                 return 1;
             }
 
+            public function setLoginEnabled(string $roleName, bool $enabled): void
+            {
+                throw UnsupportedFeatureException::forDriver('set_login_enabled', 'lingering-test-driver', 'Use SharedClusterPgsqlDriver.');
+            }
+
+            public function resourceExistsInCatalog(string $dbName, string $roleName): array
+            {
+                throw UnsupportedFeatureException::forDriver('resource_exists_in_catalog', 'lingering-test-driver', 'Use SharedClusterPgsqlDriver.');
+            }
+
             public function deprovision(string $dbName, string $roleName): void
             {
                 throw UnsupportedFeatureException::forDriver(
