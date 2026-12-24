@@ -1,0 +1,41 @@
+{
+    "name": "app/ui",
+    "description": "Vue 3 + Inertia + Tailwind CSS 4 + shadcn-vue (Vega Design System) UI module for Marko",
+    "license": "MIT",
+    "type": "marko-module",
+    "require": {
+        "php": "^8.6.0",
+        "app/audit": "*",
+        "app/billing": "*",
+        "app/identity": "*",
+        "app/provisioning": "*",
+        "app/tenancy": "*",
+        "marko/core": "*",
+        "marko/inertia": "*",
+        "marko/routing": "*"
+    },
+    "require-dev": {
+        "marko/testing": "*",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Ui\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Ui\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}

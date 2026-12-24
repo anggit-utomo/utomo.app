@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+/*
+ * Vega Design System Tokens (adapted from shadcn-vega-faiz for utomo.app)
+ * - Soft-grey ground, white raised surfaces, single black primary action
+ * - Single font weight (400): hierarchy via size, spacing, and contrast
+ * - WCAG 2.2 AA contrast verified on all foreground/background pairs
+ */
+:root {
+  --vega-ground: #F5F5F5;
+  --vega-surface: #FFFFFF;
+  --vega-surface-subtle: #FAFAFA;
+  --vega-border: #E5E5E5;
+  --vega-ink: #111111;
+  --vega-muted: #525252;
+  --vega-primary: #111111;
+  --vega-primary-fg: #FFFFFF;
+  --vega-positive-bg: #ECFDF5;
+  --vega-positive-fg: #065F46;
+  --vega-warning-bg: #FFFBEB;
+  --vega-warning-fg: #92400E;
+  --vega-neutral-bg: #F4F4F5;
+  --vega-neutral-fg: #3F3F46;
+  --vega-radius: 10px;
+  --vega-weight: 400;
+}
+
+html,
+body {
+  background-color: var(--vega-ground);
+  color: var(--vega-ink);
+  font-weight: var(--vega-weight);
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.5;
+}
+
+.vega-surface {
+  background-color: var(--vega-surface);
+  border: 1px solid var(--vega-border);
+  border-radius: var(--vega-radius);
+}
+
+.vega-btn-primary {
+  background-color: var(--vega-primary);
+  color: var(--vega-primary-fg);
+  border-radius: 8px;
+  padding: 0.625rem 1rem;
+  font-weight: var(--vega-weight);
+  cursor: pointer;
+}
+
+.vega-btn-secondary {
+  background-color: var(--vega-surface);
+  color: var(--vega-ink);
+  border: 1px solid var(--vega-border);
+  border-radius: 8px;
+  padding: 0.625rem 1rem;
+  font-weight: var(--vega-weight);
+}
+
+.vega-btn-secondary:disabled {
+  color: var(--vega-muted);
+  background-color: var(--vega-surface-subtle);
+  cursor: not-allowed;
+}
+
+/* Keyboard navigation: high-contrast focus-visible ring across all interactive elements */
+:focus-visible {
+  outline: 2px solid var(--vega-primary);
+  outline-offset: 2px;
+}
