@@ -70,4 +70,22 @@ class AuthenticationException extends MarkoException
             suggestion: 'Verify the principal identifier and retry.',
         );
     }
+
+    public static function invalidVerificationToken(): self
+    {
+        return new self(
+            message: 'Verification link is invalid or has already been used.',
+            context: 'The provided email verification token was not found or has already been consumed.',
+            suggestion: 'Request a new verification email and try again.',
+        );
+    }
+
+    public static function expiredVerificationToken(): self
+    {
+        return new self(
+            message: 'Verification link has expired.',
+            context: 'The provided email verification token exceeded its expiry window.',
+            suggestion: 'Request a new verification email and complete verification promptly.',
+        );
+    }
 }
