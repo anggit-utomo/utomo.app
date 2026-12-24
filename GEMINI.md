@@ -98,3 +98,42 @@ For "how X works" depth (DI resolution, plugin sortOrder, route rules, scoped-co
 - **Services:** use the fakes of `marko/testing` (`FakeMailer`, `FakeQueue`, `FakeCache`, `FakeClock`, ...), not mocks. [All fakes](https://marko.build/docs/packages/testing/)
 
 <!-- END marko:devai -->
+
+## Project Architecture & Recurring Guardrails (`utomo.app`)
+
+Keep this section synced across `AGENTS.md`, `GEMINI.md`, and `CLAUDE.md`. Never edit between `<!-- BEGIN marko:devai -->` and `<!-- END marko:devai -->`.
+
+### Query Builder & Marko API First
+- **Inject `QueryBuilderFactoryInterface`** for queries instead of raw `ConnectionInterface` SQL. Use fluent `table()`, `select()`, `where()`, `whereExists()`, `lockForUpdate()`, `insert()`, `update()`, `updateReturning()`, and `max()`. Use `Sql::expr()` for database-computed values (`CURRENT_TIMESTAMP`, intervals, increments).
+- **Pass objects, not strings:** pass `DateTimeImmutable` and `BackedEnum` instances directly to query builder bindings rather than `->format()` or `->value`.
+- **Raw SQL only when Marko lacks the feature:** reserve `raw()` / `whereRaw()` strictly for PostgreSQL-specific operations not offered by the fluent builder (e.g., `pg_advisory_xact_lock(?)`, DB-clock comparisons).
+- **Feature test setup:** reuse `controlPlanePdo()`, `runInRollback()`, `pdoConnectionAdapter()`, and `pdoQueryBuilderFactory()` from `tests/Pest.php` (real `PgSqlQueryBuilder`). Prefer query builder or `EntityFactory` over hand-written `INSERT`/`UPDATE` SQL.
+- **Test stubs:** throw `UnsupportedFeatureException::forDriver()` for unimplemented interface methods instead of `RuntimeException`.
+
+### Module Boundaries & Contracts
+- **Contract-first DI:** place cross-module interfaces in `app/<module>/src/Contract/`, bind them under `bindings` in `app/<module>/module.php`, and inject interfaces via constructor.
+- **Declare cross-module requires:** list internal module dependencies (e.g., `"app/audit": "*"`) in `app/<module>/composer.json`.
+- **Domain types:** use PHP `BackedEnum`s for finite states (e.g., `AllocationStatus`) and `JsonEncoder::encode()` for JSON leaving the app.
+- **Domain exceptions:** map expected DB constraint/trigger errors (e.g., `principals.email` SQLSTATE `23505`, last-owner trigger) to `MarkoException` subclasses rather than leaking raw `PDOException`.
+
+### Transactions, Isolation & Security
+- **Savepoint-safe transactions:** wrap multi-write flows and statements whose expected error could abort a PostgreSQL transaction (`25P02`) inside `TransactionInterface::transaction()`.
+- **Authorize inside the transaction:** run membership, role (`owner`), and tenant-ownership checks (`$row['tenant_id'] === $tenantId`) inside the transaction alongside `lockForUpdate()` / guarded `where('status', '=', ...)` updates to avoid TOCTOU races.
+- **Preserve audit/revocation records:** never `DELETE` a parent row whose `ON DELETE CASCADE` erases revocation or audit timestamps (e.g., keep `principal_sessions.revoked_at`).
+- **RoadRunner stdout invariant:** keep all boot/worker diagnostics on `stderr`; `stdout` is reserved for the RoadRunner RPC protocol (`STDOUT_BYTES=0`).
+- **Docs archive integrity:** never modify any file listed in `../docs/SHA256SUMS`.
+
+### Agent skills
+
+### Issue tracker
+
+Local markdown files under `.scratch/<feature-slug>/` (`spec.md` and `issues/<NN>-<slug>.md`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
