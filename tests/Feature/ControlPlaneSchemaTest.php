@@ -16,6 +16,18 @@ function runInRollback(callable $callback): void
     }
 }
 
+function seedPrincipalAndTenant(PDO $pdo, string $principalId, string $email, string $tenantId, string $role = 'owner'): void
+{
+    $stmt = $pdo->prepare('INSERT INTO principals (id, email, password_hash) VALUES (:id, :email, :hash)');
+    $stmt->execute(['id' => $principalId, 'email' => $email, 'hash' => 'hash']);
+
+    $stmt = $pdo->prepare("INSERT INTO tenants (id, kind, name) VALUES (:id, 'personal', :name)");
+    $stmt->execute(['id' => $tenantId, 'name' => 'Tenant ' . $tenantId]);
+
+    $stmt = $pdo->prepare('INSERT INTO memberships (tenant_id, principal_id, role) VALUES (:tenant_id, :principal_id, :role)');
+    $stmt->execute(['tenant_id' => $tenantId, 'principal_id' => $principalId, 'role' => $role]);
+}
+
 it('contains all required control-plane tables', function (): void {
     $pdo = controlPlanePdo();
     $tables = $pdo->query(
@@ -45,42 +57,41 @@ it('contains all required control-plane tables', function (): void {
     }
 });
 
-it('prevents removing or demoting the last owner of a tenant', function (): void {
+it('prevents deleting, demoting, or reassigning the last owner of a tenant', function (): void {
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'one@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-2', 'two@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'Owner Tenant')");
-        $pdo->exec("INSERT INTO memberships (tenant_id, principal_id, role) VALUES ('t-1', 'p-1', 'owner')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'one@utomo.test', 't-1');
 
         expect(fn () => $pdo->exec("DELETE FROM memberships WHERE tenant_id = 't-1' AND principal_id = 'p-1'"))
             ->toThrow(PDOException::class, 'Cannot remove or demote the last owner');
     });
 
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'one@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'Owner Tenant')");
-        $pdo->exec("INSERT INTO memberships (tenant_id, principal_id, role) VALUES ('t-1', 'p-1', 'owner')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'one@utomo.test', 't-1');
 
         expect(fn () => $pdo->exec("UPDATE memberships SET role = 'member' WHERE tenant_id = 't-1' AND principal_id = 'p-1'"))
             ->toThrow(PDOException::class, 'Cannot remove or demote the last owner');
     });
 
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'one@utomo.test', 'hash')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'one@utomo.test', 't-1');
+        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-2', 'personal', 'Other')");
+
+        expect(fn () => $pdo->exec("UPDATE memberships SET tenant_id = 't-2' WHERE tenant_id = 't-1' AND principal_id = 'p-1'"))
+            ->toThrow(PDOException::class, 'Cannot remove or demote the last owner');
+    });
+
+    runInRollback(function (PDO $pdo): void {
+        seedPrincipalAndTenant($pdo, 'p-1', 'one@utomo.test', 't-1');
         $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-2', 'two@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'organization', 'Team Tenant')");
-        $pdo->exec("INSERT INTO memberships (tenant_id, principal_id, role) VALUES ('t-1', 'p-1', 'owner')");
         $pdo->exec("INSERT INTO memberships (tenant_id, principal_id, role) VALUES ('t-1', 'p-2', 'owner')");
 
-        $affected = $pdo->exec("DELETE FROM memberships WHERE tenant_id = 't-1' AND principal_id = 'p-1'");
-        expect($affected)->toBe(1);
+        expect($pdo->exec("DELETE FROM memberships WHERE tenant_id = 't-1' AND principal_id = 'p-1'"))->toBe(1);
     });
 });
 
-it('enforces Founding 50 slot bounds (1..50) and uniqueness per principal and slot', function (): void {
+it('enforces Founding 50 slot bounds (1..50), membership FK, and uniqueness', function (): void {
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'f1@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'F1')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
 
         expect(fn () => $pdo->exec(
             "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-0', 'p-1', 't-1', 0, 'reserved', CURRENT_TIMESTAMP)"
@@ -88,8 +99,7 @@ it('enforces Founding 50 slot bounds (1..50) and uniqueness per principal and sl
     });
 
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'f1@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'F1')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
 
         expect(fn () => $pdo->exec(
             "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-51', 'p-1', 't-1', 51, 'reserved', CURRENT_TIMESTAMP)"
@@ -97,10 +107,8 @@ it('enforces Founding 50 slot bounds (1..50) and uniqueness per principal and sl
     });
 
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'f1@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-2', 'f2@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'F1')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-2', 'personal', 'F2')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
+        seedPrincipalAndTenant($pdo, 'p-2', 'f2@utomo.test', 't-2');
         $pdo->exec(
             "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-1', 'p-1', 't-1', 1, 'reserved', CURRENT_TIMESTAMP)"
         );
@@ -111,16 +119,44 @@ it('enforces Founding 50 slot bounds (1..50) and uniqueness per principal and sl
     });
 
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'f1@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-2', 'f2@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'F1')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-2', 'personal', 'F2')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
+        seedPrincipalAndTenant($pdo, 'p-2', 'f2@utomo.test', 't-2');
         $pdo->exec(
             "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-1', 'p-1', 't-1', 1, 'reserved', CURRENT_TIMESTAMP)"
         );
 
         expect(fn () => $pdo->exec(
             "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-dup-s', 'p-2', 't-2', 1, 'reserved', CURRENT_TIMESTAMP)"
+        ))->toThrow(PDOException::class);
+    });
+});
+
+it('prevents cross-tenant project mismatches and generation mismatches via composite FKs', function (): void {
+    runInRollback(function (PDO $pdo): void {
+        seedPrincipalAndTenant($pdo, 'p-1', 'a@utomo.test', 't-1');
+        seedPrincipalAndTenant($pdo, 'p-2', 'b@utomo.test', 't-2');
+        $pdo->exec("INSERT INTO projects (id, tenant_id, name) VALUES ('pr-2', 't-2', 'B Project')");
+
+        expect(fn () => $pdo->exec(
+            "INSERT INTO database_resources (id, tenant_id, project_id, logical_name, db_name, role_name, generation, status) VALUES ('db-x', 't-1', 'pr-2', 'main', 'utomo_x', 'utomo_rx', 1, 'ready')"
+        ))->toThrow(PDOException::class);
+    });
+
+    runInRollback(function (PDO $pdo): void {
+        seedPrincipalAndTenant($pdo, 'p-1', 'a@utomo.test', 't-1');
+        $pdo->exec("INSERT INTO projects (id, tenant_id, name) VALUES ('pr-1', 't-1', 'A Project')");
+        $pdo->exec("INSERT INTO database_resources (id, tenant_id, project_id, logical_name, db_name, role_name, generation, status) VALUES ('db-1', 't-1', 'pr-1', 'main', 'utomo_1', 'utomo_r1', 1, 'ready')");
+
+        expect(fn () => $pdo->exec(
+            "INSERT INTO credential_refs (id, database_resource_id, generation, version) VALUES ('cr-bad', 'db-1', 2, 1)"
+        ))->toThrow(PDOException::class);
+    });
+
+    runInRollback(function (PDO $pdo): void {
+        seedPrincipalAndTenant($pdo, 'p-1', 'a@utomo.test', 't-1');
+
+        expect(fn () => $pdo->exec(
+            "INSERT INTO audit_events (id, tenant_id, principal_id, action, target_type, target_generation, outcome) VALUES ('ae-bad', 't-1', 'p-1', 'db.create', 'database_resource', 0, 'ok')"
         ))->toThrow(PDOException::class);
     });
 });
@@ -142,8 +178,7 @@ it('stores only references/versions in credential_refs with no plaintext passwor
 
 it('enforces a single external_activation outcome evidence per database resource generation', function (): void {
     runInRollback(function (PDO $pdo): void {
-        $pdo->exec("INSERT INTO principals (id, email, password_hash) VALUES ('p-1', 'a@utomo.test', 'hash')");
-        $pdo->exec("INSERT INTO tenants (id, kind, name) VALUES ('t-1', 'personal', 'A')");
+        seedPrincipalAndTenant($pdo, 'p-1', 'a@utomo.test', 't-1');
         $pdo->exec("INSERT INTO projects (id, tenant_id, name) VALUES ('pr-1', 't-1', 'Default')");
         $pdo->exec("INSERT INTO database_resources (id, tenant_id, project_id, logical_name, db_name, role_name, generation, status) VALUES ('db-1', 't-1', 'pr-1', 'main', 'utomo_main_1', 'utomo_role_1', 1, 'ready')");
         $pdo->exec("INSERT INTO outcome_evidences (id, database_resource_id, generation, evidence_type, summary_json) VALUES ('ev-1', 'db-1', 1, 'external_activation', '{}'::jsonb)");

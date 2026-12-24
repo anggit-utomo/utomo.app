@@ -54,8 +54,14 @@ SQL);
 CREATE FUNCTION prevent_last_owner_removal()
 RETURNS TRIGGER AS $$
 BEGIN
-    IF OLD."role" = 'owner' AND (TG_OP = 'DELETE' OR NEW."role" <> 'owner') THEN
-        IF EXISTS (SELECT 1 FROM "tenants" WHERE "id" = OLD."tenant_id") THEN
+    IF OLD."role" = 'owner' AND (
+        TG_OP = 'DELETE'
+        OR NEW."role" <> 'owner'
+        OR NEW."tenant_id" <> OLD."tenant_id"
+    ) THEN
+        -- Lock the parent tenant row to serialize concurrent owner removals under READ COMMITTED.
+        PERFORM 1 FROM "tenants" WHERE "id" = OLD."tenant_id" FOR UPDATE;
+        IF FOUND THEN
             IF NOT EXISTS (
                 SELECT 1
                 FROM "memberships"
@@ -80,7 +86,7 @@ SQL);
 
         $this->execute($connection, <<<'SQL'
 CREATE TRIGGER "memberships_prevent_last_owner_removal"
-BEFORE DELETE OR UPDATE OF "role" ON "memberships"
+BEFORE DELETE OR UPDATE OF "role", "tenant_id" ON "memberships"
 FOR EACH ROW
 EXECUTE FUNCTION prevent_last_owner_removal();
 SQL);
@@ -90,7 +96,8 @@ CREATE TABLE "projects" (
     "id" VARCHAR(36) PRIMARY KEY,
     "tenant_id" VARCHAR(36) NOT NULL REFERENCES "tenants" ("id") ON DELETE CASCADE,
     "name" VARCHAR(120) NOT NULL,
-    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE ("tenant_id", "id")
 );
 SQL);
         $this->execute($connection, 'CREATE INDEX "projects_tenant_id_idx" ON "projects" ("tenant_id");');
@@ -105,7 +112,8 @@ CREATE TABLE "founding50_allocations" (
     "benefit_expires_at" TIMESTAMPTZ NULL,
     "status" VARCHAR(20) NOT NULL CHECK ("status" IN ('reserved', 'active', 'expired_grace')),
     "consented_at" TIMESTAMPTZ NOT NULL,
-    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY ("tenant_id", "principal_id") REFERENCES "memberships" ("tenant_id", "principal_id") ON DELETE RESTRICT
 );
 SQL);
 
@@ -113,7 +121,7 @@ SQL);
 CREATE TABLE "database_resources" (
     "id" VARCHAR(36) PRIMARY KEY,
     "tenant_id" VARCHAR(36) NOT NULL REFERENCES "tenants" ("id") ON DELETE RESTRICT,
-    "project_id" VARCHAR(36) NOT NULL REFERENCES "projects" ("id") ON DELETE RESTRICT,
+    "project_id" VARCHAR(36) NOT NULL,
     "logical_name" VARCHAR(64) NOT NULL,
     "db_name" VARCHAR(63) NOT NULL,
     "role_name" VARCHAR(63) NOT NULL,
@@ -121,6 +129,9 @@ CREATE TABLE "database_resources" (
     "status" VARCHAR(20) NOT NULL CHECK ("status" IN ('provisioning', 'ready', 'unknown', 'suspended', 'deleted')),
     "activated_at" TIMESTAMPTZ NULL,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY ("tenant_id", "project_id") REFERENCES "projects" ("tenant_id", "id") ON DELETE RESTRICT,
+    UNIQUE ("id", "generation"),
+    UNIQUE ("tenant_id", "id", "generation"),
     UNIQUE ("db_name", "generation"),
     UNIQUE ("role_name", "generation")
 );
@@ -130,12 +141,13 @@ SQL);
         $this->execute($connection, <<<'SQL'
 CREATE TABLE "credential_refs" (
     "id" VARCHAR(36) PRIMARY KEY,
-    "database_resource_id" VARCHAR(36) NOT NULL REFERENCES "database_resources" ("id") ON DELETE RESTRICT,
+    "database_resource_id" VARCHAR(36) NOT NULL,
     "generation" INTEGER NOT NULL CHECK ("generation" >= 1),
     "version" INTEGER NOT NULL CHECK ("version" >= 1),
     "revoked_at" TIMESTAMPTZ NULL,
     "revocation_verified_at" TIMESTAMPTZ NULL,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY ("database_resource_id", "generation") REFERENCES "database_resources" ("id", "generation") ON DELETE RESTRICT,
     UNIQUE ("database_resource_id", "generation", "version")
 );
 SQL);
@@ -146,12 +158,14 @@ CREATE TABLE "operation_intents" (
     "tenant_id" VARCHAR(36) NOT NULL REFERENCES "tenants" ("id") ON DELETE RESTRICT,
     "principal_id" VARCHAR(36) NOT NULL REFERENCES "principals" ("id") ON DELETE RESTRICT,
     "action" VARCHAR(80) NOT NULL,
-    "target_resource_id" VARCHAR(36) NULL REFERENCES "database_resources" ("id") ON DELETE RESTRICT,
+    "target_resource_id" VARCHAR(36) NULL,
     "target_generation" INTEGER NULL CHECK ("target_generation" IS NULL OR "target_generation" >= 1),
     "status" VARCHAR(24) NOT NULL CHECK ("status" IN ('accepted', 'in_progress', 'succeeded', 'failed', 'outcome_unknown')),
     "safe_to_redispatch" BOOLEAN NOT NULL DEFAULT FALSE,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    "updated_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "updated_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY ("tenant_id", "target_resource_id", "target_generation")
+        REFERENCES "database_resources" ("tenant_id", "id", "generation") ON DELETE RESTRICT
 );
 SQL);
         $this->execute($connection, 'CREATE INDEX "operation_intents_tenant_status_idx" ON "operation_intents" ("tenant_id", "status");');
@@ -173,11 +187,12 @@ SQL);
 CREATE TABLE "outcome_evidences" (
     "id" VARCHAR(36) PRIMARY KEY,
     "operation_intent_id" VARCHAR(36) NULL REFERENCES "operation_intents" ("id") ON DELETE RESTRICT,
-    "database_resource_id" VARCHAR(36) NOT NULL REFERENCES "database_resources" ("id") ON DELETE RESTRICT,
+    "database_resource_id" VARCHAR(36) NOT NULL,
     "generation" INTEGER NOT NULL CHECK ("generation" >= 1),
     "evidence_type" VARCHAR(32) NOT NULL CHECK ("evidence_type" IN ('provision_verified', 'external_activation', 'revocation_verified')),
     "summary_json" JSONB NOT NULL,
-    "observed_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    "observed_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY ("database_resource_id", "generation") REFERENCES "database_resources" ("id", "generation") ON DELETE RESTRICT
 );
 SQL);
         $this->execute($connection, <<<'SQL'
@@ -194,7 +209,7 @@ CREATE TABLE "audit_events" (
     "action" VARCHAR(80) NOT NULL,
     "target_type" VARCHAR(40) NOT NULL,
     "target_id" VARCHAR(36) NULL,
-    "target_generation" INTEGER NULL,
+    "target_generation" INTEGER NULL CHECK ("target_generation" IS NULL OR "target_generation" >= 1),
     "outcome" VARCHAR(32) NOT NULL,
     "metadata_json" JSONB NOT NULL DEFAULT '{}'::jsonb,
     "created_at" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP

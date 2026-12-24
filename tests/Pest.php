@@ -2,20 +2,25 @@
 
 declare(strict_types=1);
 
+use Marko\Core\Application;
+
 function controlPlanePdo(): PDO
 {
-    $host = getenv('CONTROL_DB_HOST') ?: '127.0.0.1';
-    $port = getenv('CONTROL_DB_PORT') ?: '5433';
-    $db = getenv('CONTROL_DB_DATABASE') ?: 'utomo_control';
-    $user = getenv('CONTROL_DB_USER') ?: 'utomo_control_admin';
-    $pass = getenv('CONTROL_DB_PASSWORD') ?: 'utomo_control_local_password';
+    static $booted = false;
+    if (!$booted) {
+        Application::boot(dirname(__DIR__));
+        restore_error_handler();
+        restore_exception_handler();
+        $booted = true;
+    }
 
-    $pdo = new PDO(
-        sprintf('pgsql:host=%s;port=%s;dbname=%s', $host, $port, $db),
-        $user,
-        $pass,
+    /** @var array{host: string, port: int, database: string, username: string, password: string} $config */
+    $config = require dirname(__DIR__) . '/config/database.php';
+
+    return new PDO(
+        sprintf('pgsql:host=%s;port=%d;dbname=%s', $config['host'], $config['port'], $config['database']),
+        $config['username'],
+        $config['password'],
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
-
-    return $pdo;
 }
