@@ -7,9 +7,9 @@ namespace App\Notifications\Service;
 use App\Notifications\Contract\AlertChannelInterface;
 use App\Notifications\Enum\AlertDeliveryStatus;
 use App\Notifications\Exception\AlertPayloadException;
+use Marko\Log\Contracts\LoggerInterface;
 use Marko\Mail\Contracts\MailerInterface;
 use Marko\Mail\Message;
-use Psr\Log\LoggerInterface;
 use Throwable;
 
 class EmailAlertChannel implements AlertChannelInterface

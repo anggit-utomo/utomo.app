@@ -112,6 +112,7 @@ For "how X works" depth (DI resolution, plugin sortOrder, route rules, scoped-co
 
 ### Module Boundaries & Contracts
 - **Contract-first DI:** place cross-module interfaces in `app/<module>/src/Contract/`, bind them under `bindings` in `app/<module>/module.php`, and inject interfaces via constructor.
+- **No unbound Contract interfaces (including drivers & envelopes):** every interface in `app/*/src/Contract/`—not only services, also drivers (`ProvisioningDriverInterface`) and crypto envelopes (`BackupEnvelopeInterface`)—must have a binding in `app/<module>/module.php`, with scalar/factory constructor params configured via `arguments` reading from `ConfigRepositoryInterface` (`config/*.php`). Always inject Marko's own `Marko\Log\Contracts\LoggerInterface` (not `Psr\Log\LoggerInterface`). Verify with `tests/Feature/ContainerBindingsTest.php` whenever adding a module or interface.
 - **Declare cross-module requires:** list internal module dependencies (e.g., `"app/audit": "*"`) in `app/<module>/composer.json`.
 - **Domain types:** use PHP `BackedEnum`s for finite states (e.g., `AllocationStatus`) and `JsonEncoder::encode()` for JSON leaving the app.
 - **Domain exceptions:** map expected DB constraint/trigger errors (e.g., `principals.email` SQLSTATE `23505`, last-owner trigger) to `MarkoException` subclasses rather than leaking raw `PDOException`.
