@@ -41,14 +41,16 @@ class AuthService implements AuthServiceInterface
         $hash = password_hash($plainPassword, PASSWORD_ARGON2ID);
 
         try {
-            $this->connection->execute(
-                'INSERT INTO "principals" ("id", "email", "password_hash") VALUES (:id, :email, :password_hash)',
-                [
-                    'id' => $principalId,
-                    'email' => $normalizedEmail,
-                    'password_hash' => $hash,
-                ],
-            );
+            $this->transactions->transaction(function () use ($principalId, $normalizedEmail, $hash): void {
+                $this->connection->execute(
+                    'INSERT INTO "principals" ("id", "email", "password_hash") VALUES (:id, :email, :password_hash)',
+                    [
+                        'id' => $principalId,
+                        'email' => $normalizedEmail,
+                        'password_hash' => $hash,
+                    ],
+                );
+            });
         } catch (Throwable $exception) {
             if ($this->isDuplicateEmailViolation($exception)) {
                 throw AuthenticationException::duplicateEmail();

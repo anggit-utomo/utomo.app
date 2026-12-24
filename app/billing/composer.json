@@ -1,0 +1,36 @@
+{
+    "name": "app/billing",
+    "description": "Billing and Founding 50 allocation module for Marko",
+    "license": "MIT",
+    "type": "marko-module",
+    "require": {
+        "php": "^8.6.0",
+        "marko/core": "*",
+        "marko/config": "*",
+        "marko/database": "*"
+    },
+    "require-dev": {
+        "marko/testing": "*",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Billing\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Billing\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}

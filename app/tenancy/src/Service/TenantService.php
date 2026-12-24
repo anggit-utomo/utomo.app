@@ -84,10 +84,12 @@ class TenantService implements TenantServiceInterface, MembershipCheckerInterfac
         $this->assertOwner($actorPrincipalId, $tenantId);
 
         try {
-            $this->connection->execute(
-                'DELETE FROM "memberships" WHERE "tenant_id" = :tenant_id AND "principal_id" = :principal_id',
-                ['tenant_id' => $tenantId, 'principal_id' => $principalId],
-            );
+            $this->transactions->transaction(function () use ($tenantId, $principalId): void {
+                $this->connection->execute(
+                    'DELETE FROM "memberships" WHERE "tenant_id" = :tenant_id AND "principal_id" = :principal_id',
+                    ['tenant_id' => $tenantId, 'principal_id' => $principalId],
+                );
+            });
         } catch (Throwable $exception) {
             if (str_contains($exception->getMessage(), 'Cannot remove or demote the last owner')) {
                 throw TenantAccessDeniedException::lastOwnerProtected($tenantId);

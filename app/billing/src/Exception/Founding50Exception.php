@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Billing\Exception;
+
+use Marko\Core\Exceptions\MarkoException;
+
+class Founding50Exception extends MarkoException
+{
+    public static function emailNotVerified(string $principalId): self
+    {
+        return new self(
+            message: 'Email verification is required before claiming a Founding 50 slot.',
+            context: sprintf('Principal %s does not have a verified email address.', $principalId),
+            suggestion: 'Verify the principal email address before retrying the claim.',
+        );
+    }
+
+    public static function alreadyClaimed(string $principalId): self
+    {
+        return new self(
+            message: 'Principal has already claimed a Founding 50 slot.',
+            context: sprintf('Founding 50 is strictly limited to one slot per verified principal (%s).', $principalId),
+            suggestion: 'Use the existing Founding 50 allocation rather than claiming another slot.',
+        );
+    }
+
+    public static function slotsExhausted(): self
+    {
+        return new self(
+            message: 'All 50 Founding 50 slots have been claimed.',
+            context: 'The Founding 50 program is hard-capped at 50 verified principals.',
+            suggestion: 'Enroll the principal in standard onboarding or a waitlist.',
+        );
+    }
+
+    public static function allocationNotFound(string $principalId): self
+    {
+        return new self(
+            message: 'No Founding 50 allocation was found for this principal.',
+            context: sprintf('Principal %s does not hold a Founding 50 allocation.', $principalId),
+            suggestion: 'Claim a Founding 50 slot before attempting to activate or inspect benefits.',
+        );
+    }
+
+    public static function alreadyStarted(string $principalId): self
+    {
+        return new self(
+            message: 'Founding 50 benefit window has already started.',
+            context: sprintf('Principal %s cannot restart the 6-month Founding 50 benefit window.', $principalId),
+            suggestion: 'Inspect the existing benefit_started_at and benefit_expires_at timestamps.',
+        );
+    }
+
+    public static function noVerifiedUsableDatabase(string $tenantId, string $databaseResourceId, int $generation): self
+    {
+        return new self(
+            message: 'Founding 50 benefit requires a verified usable database resource.',
+            context: sprintf(
+                'No ready database resource %s (generation %d) with provision_verified evidence exists for tenant %s.',
+                $databaseResourceId,
+                $generation,
+                $tenantId,
+            ),
+            suggestion: 'Complete database provisioning and record provision_verified evidence first.',
+        );
+    }
+}
