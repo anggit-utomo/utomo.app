@@ -24,3 +24,17 @@ function controlPlanePdo(): PDO
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION],
     );
 }
+
+function runInRollback(callable $callback): void
+{
+    $pdo = controlPlanePdo();
+    $pdo->beginTransaction();
+
+    try {
+        $callback($pdo);
+    } finally {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+    }
+}

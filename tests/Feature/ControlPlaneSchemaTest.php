@@ -2,20 +2,6 @@
 
 declare(strict_types=1);
 
-function runInRollback(callable $callback): void
-{
-    $pdo = controlPlanePdo();
-    $pdo->beginTransaction();
-
-    try {
-        $callback($pdo);
-    } finally {
-        if ($pdo->inTransaction()) {
-            $pdo->rollBack();
-        }
-    }
-}
-
 function seedPrincipalAndTenant(PDO $pdo, string $principalId, string $email, string $tenantId, string $role = 'owner'): void
 {
     $stmt = $pdo->prepare('INSERT INTO principals (id, email, password_hash) VALUES (:id, :email, :hash)');
