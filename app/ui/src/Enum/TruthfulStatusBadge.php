@@ -11,6 +11,10 @@ enum TruthfulStatusBadge: string
     case OutcomeUnknown = 'outcome_unknown';
     case RevocationVerified = 'revocation_verified';
     case Activated = 'activated';
+    case Suspended = 'suspended';
+    case Deleted = 'deleted';
+    case BackupVerified = 'backup_verified';
+    case RestoreVerified = 'restore_verified';
     case ExpiredGrace = 'expired_grace';
 
     /**
@@ -49,6 +53,30 @@ enum TruthfulStatusBadge: string
                 'tone' => 'positive',
                 'description' => 'External authenticated PostgreSQL connection observed.',
             ],
+            self::Suspended => [
+                'key' => $this->value,
+                'label' => 'Suspended',
+                'tone' => 'warning',
+                'description' => 'Role login disabled and active sessions terminated.',
+            ],
+            self::Deleted => [
+                'key' => $this->value,
+                'label' => 'Deleted',
+                'tone' => 'neutral',
+                'description' => 'Database and role physically reclaimed and verified absent.',
+            ],
+            self::BackupVerified => [
+                'key' => $this->value,
+                'label' => 'Backup verified',
+                'tone' => 'positive',
+                'description' => 'Encrypted backup uploaded with verified SHA-256 checksum.',
+            ],
+            self::RestoreVerified => [
+                'key' => $this->value,
+                'label' => 'Restore verified',
+                'tone' => 'positive',
+                'description' => 'Decrypted dump restored and verified in an isolated database.',
+            ],
             self::ExpiredGrace => [
                 'key' => $this->value,
                 'label' => 'Expired (grace)',
@@ -65,6 +93,10 @@ enum TruthfulStatusBadge: string
             'outcome_unknown', 'unknown' => self::OutcomeUnknown,
             'revocation_verified' => self::RevocationVerified,
             'activated', 'external_activation' => self::Activated,
+            'suspended' => self::Suspended,
+            'deleted' => self::Deleted,
+            'verified', 'backup_verified' => self::BackupVerified,
+            'restored_verified', 'restore_verified' => self::RestoreVerified,
             'expired_grace' => self::ExpiredGrace,
             default => self::Pending,
         };

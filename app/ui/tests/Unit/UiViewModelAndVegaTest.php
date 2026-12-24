@@ -19,6 +19,10 @@ it('maps domain statuses to truthful status badges', function (string $status, s
     ['unknown', 'outcome_unknown'],
     ['revocation_verified', 'revocation_verified'],
     ['activated', 'activated'],
+    ['suspended', 'suspended'],
+    ['deleted', 'deleted'],
+    ['backup_verified', 'backup_verified'],
+    ['restored_verified', 'restore_verified'],
     ['expired_grace', 'expired_grace'],
 ]);
 
