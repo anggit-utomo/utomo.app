@@ -68,7 +68,8 @@ function pdoConnectionAdapter(PDO $pdo): ConnectionInterface&TransactionInterfac
         public function query(string $sql, array $bindings = []): array
         {
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($bindings);
+            $this->bindValues($stmt, $bindings);
+            $stmt->execute();
 
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
@@ -76,9 +77,27 @@ function pdoConnectionAdapter(PDO $pdo): ConnectionInterface&TransactionInterfac
         public function execute(string $sql, array $bindings = []): int
         {
             $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($bindings);
+            $this->bindValues($stmt, $bindings);
+            $stmt->execute();
 
             return $stmt->rowCount();
+        }
+
+        /**
+         * @param array<mixed> $bindings
+         */
+        private function bindValues(PDOStatement $stmt, array $bindings): void
+        {
+            foreach ($bindings as $key => $value) {
+                $param = is_int($key) ? $key + 1 : $key;
+                $type = match (true) {
+                    is_bool($value) => PDO::PARAM_BOOL,
+                    is_int($value) => PDO::PARAM_INT,
+                    $value === null => PDO::PARAM_NULL,
+                    default => PDO::PARAM_STR,
+                };
+                $stmt->bindValue($param, $value, $type);
+            }
         }
 
         public function prepare(string $sql): StatementInterface

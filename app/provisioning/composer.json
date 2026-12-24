@@ -1,0 +1,38 @@
+{
+    "name": "app/provisioning",
+    "description": "Database provisioning, Operation Intent, IdempotencyRecord, and queue dispatch module for Marko",
+    "license": "MIT",
+    "type": "marko-module",
+    "require": {
+        "php": "^8.6.0",
+        "app/audit": "*",
+        "marko/core": "*",
+        "marko/config": "*",
+        "marko/database": "*",
+        "marko/queue": "*"
+    },
+    "require-dev": {
+        "marko/testing": "*",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Provisioning\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Provisioning\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}

@@ -1,0 +1,420 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Provisioning\Service;
+
+use App\Audit\Contract\AuditLoggerInterface;
+use App\Audit\Contract\MembershipCheckerInterface;
+use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
+use App\Provisioning\Contract\ProvisioningDriverInterface;
+use App\Provisioning\Enum\DatabaseResourceStatus;
+use App\Provisioning\Enum\EvidenceType;
+use App\Provisioning\Enum\OperationIntentStatus;
+use App\Provisioning\Exception\ProvisioningException;
+use Marko\Core\Support\JsonEncoder;
+use Marko\Database\Connection\TransactionInterface;
+use Marko\Database\Query\QueryBuilderFactoryInterface;
+use Marko\Database\Query\Sql;
+use Throwable;
+
+class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
+{
+    private const string ACTION_PROVISION = 'database.provision';
+
+    private const string LOGICAL_NAME_PATTERN = '/^[a-z][a-z0-9-]{2,47}$/';
+
+    private const int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
+
+    public function __construct(
+        private readonly QueryBuilderFactoryInterface $queryBuilder,
+        private readonly TransactionInterface $transactions,
+        private readonly MembershipCheckerInterface $membershipChecker,
+        private readonly AuditLoggerInterface $auditLogger,
+        private readonly ProvisioningDriverInterface $driver,
+    ) {}
+
+    /**
+     * @return array{
+     *     http_status: int,
+     *     replayed: bool,
+     *     intent_id: string,
+     *     database_resource_id: string,
+     *     generation: int,
+     *     status: string,
+     *     safe_to_redispatch: bool
+     * }
+     */
+    public function acceptProvisionRequest(
+        string $tenantId,
+        string $projectId,
+        string $principalId,
+        string $logicalName,
+        string $idempotencyKey,
+    ): array {
+        $trimmedKey = trim($idempotencyKey);
+        if ($trimmedKey === '' || mb_strlen($trimmedKey) > self::MAX_IDEMPOTENCY_KEY_LENGTH) {
+            throw ProvisioningException::invalidIdempotencyKey();
+        }
+
+        if (preg_match(self::LOGICAL_NAME_PATTERN, $logicalName) !== 1) {
+            throw ProvisioningException::invalidLogicalName($logicalName);
+        }
+
+        $keyDigest = hash('sha256', $trimmedKey);
+        $payloadFingerprint = hash('sha256', JsonEncoder::encode([
+            'action' => self::ACTION_PROVISION,
+            'tenant_id' => $tenantId,
+            'project_id' => $projectId,
+            'logical_name' => $logicalName,
+        ]));
+
+        /** @var array{http_status: int, replayed: bool, intent_id: string, database_resource_id: string, generation: int, status: string, safe_to_redispatch: bool} $result */
+        $result = $this->transactions->transaction(function () use (
+            $tenantId,
+            $projectId,
+            $principalId,
+            $logicalName,
+            $keyDigest,
+            $payloadFingerprint,
+        ): array {
+            $this->membershipChecker->assertMembership($principalId, $tenantId);
+
+            $project = $this->queryBuilder->create()
+                ->table('projects')
+                ->select('id')
+                ->where('id', '=', $projectId)
+                ->where('tenant_id', '=', $tenantId)
+                ->first();
+
+            if ($project === null) {
+                throw ProvisioningException::projectNotFound($tenantId, $projectId);
+            }
+
+            $existingRecord = $this->queryBuilder->create()
+                ->table('idempotency_records')
+                ->select('payload_fingerprint', 'operation_intent_id')
+                ->where('tenant_id', '=', $tenantId)
+                ->where('principal_id', '=', $principalId)
+                ->where('action', '=', self::ACTION_PROVISION)
+                ->where('key_digest', '=', $keyDigest)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existingRecord !== null) {
+                if ((string) $existingRecord['payload_fingerprint'] !== $payloadFingerprint) {
+                    throw ProvisioningException::idempotencyConflict(self::ACTION_PROVISION);
+                }
+
+                $intent = $this->queryBuilder->create()
+                    ->table('operation_intents')
+                    ->select('id', 'target_resource_id', 'target_generation', 'status', 'safe_to_redispatch')
+                    ->where('id', '=', (string) $existingRecord['operation_intent_id'])
+                    ->first();
+
+                if ($intent === null) {
+                    throw ProvisioningException::intentNotFound((string) $existingRecord['operation_intent_id']);
+                }
+
+                return [
+                    'http_status' => 202,
+                    'replayed' => true,
+                    'intent_id' => (string) $intent['id'],
+                    'database_resource_id' => (string) $intent['target_resource_id'],
+                    'generation' => (int) $intent['target_generation'],
+                    'status' => (string) $intent['status'],
+                    'safe_to_redispatch' => (bool) $intent['safe_to_redispatch'],
+                ];
+            }
+
+            $resourceId = self::uuidV4();
+            $intentId = self::uuidV4();
+            $suffix = substr(str_replace('-', '', $resourceId), 0, 12);
+            $dbName = 'utomo_db_' . $suffix;
+            $roleName = 'utomo_role_' . $suffix;
+            $generation = 1;
+
+            $this->queryBuilder->create()
+                ->table('database_resources')
+                ->insert([
+                    'id' => $resourceId,
+                    'tenant_id' => $tenantId,
+                    'project_id' => $projectId,
+                    'logical_name' => $logicalName,
+                    'db_name' => $dbName,
+                    'role_name' => $roleName,
+                    'generation' => $generation,
+                    'status' => DatabaseResourceStatus::Provisioning,
+                ]);
+
+            $this->queryBuilder->create()
+                ->table('operation_intents')
+                ->insert([
+                    'id' => $intentId,
+                    'tenant_id' => $tenantId,
+                    'principal_id' => $principalId,
+                    'action' => self::ACTION_PROVISION,
+                    'target_resource_id' => $resourceId,
+                    'target_generation' => $generation,
+                    'status' => OperationIntentStatus::Accepted,
+                    'safe_to_redispatch' => false,
+                ]);
+
+            $this->queryBuilder->create()
+                ->table('idempotency_records')
+                ->insert(
+                    [
+                        'tenant_id' => $tenantId,
+                        'principal_id' => $principalId,
+                        'action' => self::ACTION_PROVISION,
+                        'key_digest' => $keyDigest,
+                        'payload_fingerprint' => $payloadFingerprint,
+                        'operation_intent_id' => $intentId,
+                    ],
+                    primaryKey: 'key_digest',
+                );
+
+            $this->recordAudit(
+                tenantId: $tenantId,
+                principalId: $principalId,
+                action: 'database.provision_accepted',
+                resourceId: $resourceId,
+                generation: $generation,
+                outcome: 'accepted',
+                status: OperationIntentStatus::Accepted->value,
+            );
+
+            return [
+                'http_status' => 202,
+                'replayed' => false,
+                'intent_id' => $intentId,
+                'database_resource_id' => $resourceId,
+                'generation' => $generation,
+                'status' => OperationIntentStatus::Accepted->value,
+                'safe_to_redispatch' => false,
+            ];
+        });
+
+        return $result;
+    }
+
+    /**
+     * @return array{
+     *     intent_id: string,
+     *     database_resource_id: string,
+     *     generation: int,
+     *     intent_status: string,
+     *     resource_status: string,
+     *     safe_to_redispatch: bool
+     * }
+     */
+    public function executeProvisionIntent(string $intentId): array
+    {
+        /** @var array{intent_id: string, tenant_id: string, principal_id: string, resource_id: string, generation: int, db_name: string, role_name: string} $context */
+        $context = $this->transactions->transaction(function () use ($intentId): array {
+            $intent = $this->queryBuilder->create()
+                ->table('operation_intents')
+                ->select('id', 'tenant_id', 'principal_id', 'target_resource_id', 'target_generation', 'status', 'safe_to_redispatch')
+                ->where('id', '=', $intentId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($intent === null) {
+                throw ProvisioningException::intentNotFound($intentId);
+            }
+
+            if ((string) $intent['status'] !== OperationIntentStatus::Accepted->value) {
+                throw ProvisioningException::notSafeToRedispatch($intentId, (string) $intent['status']);
+            }
+
+            $resourceId = (string) $intent['target_resource_id'];
+            $generation = (int) $intent['target_generation'];
+
+            $resource = $this->queryBuilder->create()
+                ->table('database_resources')
+                ->select('id', 'db_name', 'role_name')
+                ->where('id', '=', $resourceId)
+                ->where('tenant_id', '=', (string) $intent['tenant_id'])
+                ->where('generation', '=', $generation)
+                ->first();
+
+            if ($resource === null) {
+                throw ProvisioningException::intentNotFound($intentId);
+            }
+
+            $this->queryBuilder->create()
+                ->table('operation_intents')
+                ->where('id', '=', $intentId)
+                ->where('status', '=', OperationIntentStatus::Accepted)
+                ->update([
+                    'status' => OperationIntentStatus::InProgress,
+                    'updated_at' => Sql::expr('CURRENT_TIMESTAMP'),
+                ]);
+
+            return [
+                'intent_id' => $intentId,
+                'tenant_id' => (string) $intent['tenant_id'],
+                'principal_id' => (string) $intent['principal_id'],
+                'resource_id' => $resourceId,
+                'generation' => $generation,
+                'db_name' => (string) $resource['db_name'],
+                'role_name' => (string) $resource['role_name'],
+            ];
+        });
+
+        $initialPassword = bin2hex(random_bytes(24));
+
+        try {
+            $this->driver->provision($context['db_name'], $context['role_name'], $initialPassword);
+            $connected = $this->driver->verifyConnectivity($context['db_name'], $context['role_name'], $initialPassword);
+
+            if (!$connected) {
+                throw ProvisioningException::ambiguousOutcome($intentId, 'Connectivity check failed after provision call.');
+            }
+        } catch (Throwable $exception) {
+            return $this->markOutcomeUnknown($context, $exception->getMessage());
+        }
+
+        /** @var array{intent_id: string, database_resource_id: string, generation: int, intent_status: string, resource_status: string, safe_to_redispatch: bool} $completed */
+        $completed = $this->transactions->transaction(function () use ($context): array {
+            $this->queryBuilder->create()
+                ->table('database_resources')
+                ->where('id', '=', $context['resource_id'])
+                ->where('generation', '=', $context['generation'])
+                ->update(['status' => DatabaseResourceStatus::Ready]);
+
+            $this->queryBuilder->create()
+                ->table('operation_intents')
+                ->where('id', '=', $context['intent_id'])
+                ->where('status', '=', OperationIntentStatus::InProgress)
+                ->update([
+                    'status' => OperationIntentStatus::Succeeded,
+                    'safe_to_redispatch' => false,
+                    'updated_at' => Sql::expr('CURRENT_TIMESTAMP'),
+                ]);
+
+            $this->queryBuilder->create()
+                ->table('outcome_evidences')
+                ->insert([
+                    'id' => self::uuidV4(),
+                    'operation_intent_id' => $context['intent_id'],
+                    'database_resource_id' => $context['resource_id'],
+                    'generation' => $context['generation'],
+                    'evidence_type' => EvidenceType::ProvisionVerified,
+                    'summary_json' => JsonEncoder::encode([
+                        'verified' => true,
+                        'public_revoked' => true,
+                    ]),
+                ]);
+
+            $this->recordAudit(
+                tenantId: $context['tenant_id'],
+                principalId: $context['principal_id'],
+                action: 'database.provision_succeeded',
+                resourceId: $context['resource_id'],
+                generation: $context['generation'],
+                outcome: 'succeeded',
+                status: DatabaseResourceStatus::Ready->value,
+            );
+
+            return [
+                'intent_id' => $context['intent_id'],
+                'database_resource_id' => $context['resource_id'],
+                'generation' => $context['generation'],
+                'intent_status' => OperationIntentStatus::Succeeded->value,
+                'resource_status' => DatabaseResourceStatus::Ready->value,
+                'safe_to_redispatch' => false,
+            ];
+        });
+
+        return $completed;
+    }
+
+    /**
+     * @param array{intent_id: string, tenant_id: string, principal_id: string, resource_id: string, generation: int, db_name: string, role_name: string} $context
+     * @return array{
+     *     intent_id: string,
+     *     database_resource_id: string,
+     *     generation: int,
+     *     intent_status: string,
+     *     resource_status: string,
+     *     safe_to_redispatch: bool
+     * }
+     */
+    private function markOutcomeUnknown(array $context, string $reason): array
+    {
+        /** @var array{intent_id: string, database_resource_id: string, generation: int, intent_status: string, resource_status: string, safe_to_redispatch: bool} $unknown */
+        $unknown = $this->transactions->transaction(function () use ($context): array {
+            $this->queryBuilder->create()
+                ->table('database_resources')
+                ->where('id', '=', $context['resource_id'])
+                ->where('generation', '=', $context['generation'])
+                ->update(['status' => DatabaseResourceStatus::Unknown]);
+
+            $this->queryBuilder->create()
+                ->table('operation_intents')
+                ->where('id', '=', $context['intent_id'])
+                ->update([
+                    'status' => OperationIntentStatus::OutcomeUnknown,
+                    'safe_to_redispatch' => false,
+                    'updated_at' => Sql::expr('CURRENT_TIMESTAMP'),
+                ]);
+
+            $this->recordAudit(
+                tenantId: $context['tenant_id'],
+                principalId: $context['principal_id'],
+                action: 'database.provision_outcome_unknown',
+                resourceId: $context['resource_id'],
+                generation: $context['generation'],
+                outcome: 'outcome_unknown',
+                status: OperationIntentStatus::OutcomeUnknown->value,
+            );
+
+            return [
+                'intent_id' => $context['intent_id'],
+                'database_resource_id' => $context['resource_id'],
+                'generation' => $context['generation'],
+                'intent_status' => OperationIntentStatus::OutcomeUnknown->value,
+                'resource_status' => DatabaseResourceStatus::Unknown->value,
+                'safe_to_redispatch' => false,
+            ];
+        });
+
+        return $unknown;
+    }
+
+    private function recordAudit(
+        string $tenantId,
+        string $principalId,
+        string $action,
+        string $resourceId,
+        int $generation,
+        string $outcome,
+        string $status,
+    ): void {
+        $this->auditLogger->record(
+            id: self::uuidV4(),
+            tenantId: $tenantId,
+            principalId: $principalId,
+            action: $action,
+            targetType: 'database_resource',
+            targetId: $resourceId,
+            targetGeneration: $generation,
+            outcome: $outcome,
+            metadata: [
+                'resource_id' => $resourceId,
+                'generation' => $generation,
+                'status' => $status,
+            ],
+        );
+    }
+
+    private static function uuidV4(): string
+    {
+        $bytes = random_bytes(16);
+        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
+        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
+
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    }
+}
