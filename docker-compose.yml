@@ -62,7 +62,7 @@ services:
       RUSTFS_SECRET_KEY: utomo_rustfs_local_secret
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9002:9000"
       - "127.0.0.1:9001:9001"
     volumes:
       - rustfs_data:/data
