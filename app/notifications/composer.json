@@ -1,0 +1,35 @@
+{
+    "name": "app/notifications",
+    "description": "Secret-free operational alerting module for Marko",
+    "license": "MIT",
+    "type": "marko-module",
+    "require": {
+        "php": "^8.6.0",
+        "marko/core": "*",
+        "marko/mail": "*"
+    },
+    "require-dev": {
+        "marko/testing": "*",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Notifications\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Notifications\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}
