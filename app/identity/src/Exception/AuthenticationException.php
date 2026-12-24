@@ -34,4 +34,40 @@ class AuthenticationException extends MarkoException
             suggestion: 'Sign in with the existing principal or use a different email.',
         );
     }
+
+    public static function invalidEmail(): self
+    {
+        return new self(
+            message: 'A valid email address is required.',
+            context: 'The supplied email address failed format validation.',
+            suggestion: 'Provide a valid email address such as dev@example.com.',
+        );
+    }
+
+    public static function passwordTooLong(): self
+    {
+        return new self(
+            message: 'Password must not exceed 128 characters.',
+            context: 'Passwords longer than 128 characters are rejected during registration.',
+            suggestion: 'Provide a password between 12 and 128 characters.',
+        );
+    }
+
+    public static function invalidSessionTtl(): self
+    {
+        return new self(
+            message: 'Session TTL must be greater than zero seconds.',
+            context: 'Sessions cannot be issued with a non-positive lifetime.',
+            suggestion: 'Pass a positive TTL in seconds.',
+        );
+    }
+
+    public static function principalNotFound(string $principalId): self
+    {
+        return new self(
+            message: 'Principal was not found.',
+            context: sprintf('No principal exists with ID %s.', $principalId),
+            suggestion: 'Verify the principal identifier and retry.',
+        );
+    }
 }

@@ -16,4 +16,22 @@ class TenantAccessDeniedException extends MarkoException
             suggestion: 'Switch to a tenant the principal belongs to or request an authorized membership.',
         );
     }
+
+    public static function ownerRequired(string $principalId, string $tenantId): self
+    {
+        return new self(
+            message: 'Owner role is required to perform this action.',
+            context: sprintf('Principal %s does not hold the owner role in tenant %s.', $principalId, $tenantId),
+            suggestion: 'Ask a tenant owner to perform this membership change.',
+        );
+    }
+
+    public static function lastOwnerProtected(string $tenantId): self
+    {
+        return new self(
+            message: 'Cannot remove or demote the last owner of a tenant.',
+            context: sprintf('Tenant %s must always retain at least one owner membership.', $tenantId),
+            suggestion: 'Assign another principal as owner before removing this owner.',
+        );
+    }
 }

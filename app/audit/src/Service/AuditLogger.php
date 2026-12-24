@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Audit\Service;
 
+use App\Audit\Contract\AuditLoggerInterface;
+use App\Audit\Contract\MembershipCheckerInterface;
 use App\Audit\Exception\ForbiddenAuditMetadataException;
+use Marko\Core\Support\JsonEncoder;
 use Marko\Database\Connection\ConnectionInterface;
 
-class AuditLogger
+class AuditLogger implements AuditLoggerInterface
 {
+    private const int MAX_STRING_VALUE_LENGTH = 256;
     /** @var list<string> */
     private const array FORBIDDEN_KEY_FRAGMENTS = [
         'password',
@@ -44,6 +48,7 @@ class AuditLogger
 
     public function __construct(
         private readonly ConnectionInterface $connection,
+        private readonly MembershipCheckerInterface $membershipChecker,
     ) {}
 
     /**
@@ -74,7 +79,7 @@ class AuditLogger
                 'target_id' => $targetId,
                 'target_generation' => $targetGeneration,
                 'outcome' => $outcome,
-                'metadata_json' => json_encode($sanitized, JSON_THROW_ON_ERROR),
+                'metadata_json' => JsonEncoder::encode($sanitized),
             ],
         );
     }
@@ -82,8 +87,10 @@ class AuditLogger
     /**
      * @return list<array<string, mixed>>
      */
-    public function listForTenant(string $tenantId, int $limit = 50): array
+    public function listForTenant(string $tenantId, string $actorPrincipalId, int $limit = 50): array
     {
+        $this->membershipChecker->assertMembership($actorPrincipalId, $tenantId);
+
         $bounded = max(1, min(200, $limit));
 
         return $this->connection->query(
@@ -114,11 +121,19 @@ class AuditLogger
                 throw ForbiddenAuditMetadataException::nonAllowlistedKey((string) $key);
             }
 
-            if (!is_scalar($value) && $value !== null) {
-                throw ForbiddenAuditMetadataException::nonAllowlistedKey((string) $key);
+            if (!is_string($value) && !is_int($value) && !is_bool($value) && $value !== null) {
+                throw ForbiddenAuditMetadataException::invalidValueType((string) $key);
             }
 
-            $clean[(string) $key] = is_float($value) ? (string) $value : $value;
+            if (is_string($value) && mb_strlen($value) > self::MAX_STRING_VALUE_LENGTH) {
+                throw ForbiddenAuditMetadataException::valueTooLong((string) $key, self::MAX_STRING_VALUE_LENGTH);
+            }
+
+            if (array_key_exists($lower, $clean)) {
+                throw ForbiddenAuditMetadataException::duplicateKey($lower);
+            }
+
+            $clean[$lower] = $value;
         }
 
         return $clean;

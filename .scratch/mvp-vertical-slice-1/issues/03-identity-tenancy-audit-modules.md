@@ -24,3 +24,14 @@ Scaffold granular Marko modules `app/identity`, `app/tenancy`, and `app/audit` (
 - Note: SMTP email sending helper (`marko/mail-smtp` → Mailpit) is not yet wired to a controller/mailer service in this ticket (only `markEmailVerified()` persistence exists on `AuthService`); will be completed with HTTP routes/UI or a follow-up ticket.
 - `php vendor/bin/marko discovery:cache`: `49 modules`, `10 entities` detected cleanly.
 - `php vendor/bin/pest`: **20 passed** (unit + real `control_plane_pg` integration & cross-tenant negative tests).
+
+### 2026-12-24 — Review fixes & clean DI contract refactor
+- Added `module.php` DI bindings and `src/Contract/` interfaces across `app/audit` (`AuditLoggerInterface`, `MembershipCheckerInterface`), `app/tenancy` (`TenantServiceInterface`), and `app/identity` (`AuthServiceInterface`); `SignupService` depends strictly on interfaces.
+- Wrapped `SignupService::signup()`, `TenantService::createPersonalTenantWithDefaultProject()`, and `AuthService::issueSession()` in `TransactionInterface` transactions (savepoint-safe nesting).
+- Fixed `AuthService::revokeSession()` to stop cascade-deleting `principal_sessions` so `revoked_at` persists while `resolveActiveSession()` returns `null`.
+- Used DB clock (`CURRENT_TIMESTAMP + make_interval(secs => :ttl_seconds)`) for `principal_sessions.expires_at` to eliminate PHP/DB clock skew.
+- Enforced email format validation, `mb_strlen` password bounds (12–128), `principals.email`-specific SQLSTATE `23505` handling, dummy Argon2id timing guard, positive session TTL check, and `principalNotFound()` check in `markEmailVerified()`.
+- Enforced owner-role authorization and domain `TenantAccessDeniedException::lastOwnerProtected()` mapping in `TenantService::removeMember()`.
+- Enforced `MembershipCheckerInterface` check in `AuditLogger::listForTenant()`, lowercase key normalization, duplicate-key/float/oversized-string rejection, and `JsonEncoder::encode()`.
+- Replaced `RuntimeException` in test stubs with `UnsupportedFeatureException::forDriver()`.
+- Deferred (tracked for HTTP/UI Ticket 08 or follow-up): Mailpit SMTP verification email dispatch and direct `marko/session-database` middleware integration.

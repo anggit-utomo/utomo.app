@@ -25,4 +25,31 @@ class ForbiddenAuditMetadataException extends MarkoException
             suggestion: 'Use an approved key (e.g., reason_code, slot_number, role, kind, method) or extend the allowlist intentionally.',
         );
     }
+
+    public static function invalidValueType(string $key): self
+    {
+        return new self(
+            message: sprintf('Audit metadata key "%s" has an unsupported value type.', $key),
+            context: 'Only string, int, bool, or null values are permitted in audit metadata.',
+            suggestion: 'Convert or omit unsupported types such as floats, arrays, or objects.',
+        );
+    }
+
+    public static function duplicateKey(string $key): self
+    {
+        return new self(
+            message: sprintf('Audit metadata key "%s" is duplicated after normalization.', $key),
+            context: 'Audit metadata keys are normalized to lowercase to prevent collisions.',
+            suggestion: 'Provide each metadata key only once in lowercase.',
+        );
+    }
+
+    public static function valueTooLong(string $key, int $maxLength): self
+    {
+        return new self(
+            message: sprintf('Audit metadata value for key "%s" exceeds %d characters.', $key, $maxLength),
+            context: 'Redacted audit metadata strings are bounded to prevent accidental payload leaks.',
+            suggestion: sprintf('Shorten the value for "%s" to at most %d characters.', $key, $maxLength),
+        );
+    }
 }
