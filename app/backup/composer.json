@@ -1,0 +1,39 @@
+{
+    "name": "app/backup",
+    "description": "Encrypted logical backup and isolated restore verification module for Marko",
+    "license": "MIT",
+    "type": "marko-module",
+    "require": {
+        "php": "^8.6.0",
+        "app/audit": "*",
+        "app/provisioning": "*",
+        "marko/config": "*",
+        "marko/core": "*",
+        "marko/database": "*",
+        "marko/filesystem": "*"
+    },
+    "require-dev": {
+        "marko/testing": "*",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Backup\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Backup\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}
