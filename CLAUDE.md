@@ -103,6 +103,11 @@ For "how X works" depth (DI resolution, plugin sortOrder, route rules, scoped-co
 
 `CLAUDE.md` is the single source of truth (`AGENTS.md` and `GEMINI.md` both import `@CLAUDE.md`). Never edit between `<!-- BEGIN marko:devai -->` and `<!-- END marko:devai -->`.
 
+### Source-of-Truth First (`../docs/`)
+- **Read `../docs/` before proposing or assuming:** before asking the user a design question, naming plan/tier limits, or making implementation assumptions, check the historical archive in `../docs/` (especially `project_files/PaaS - PostgreSQL/`, `stage_i/`, `stage_j/`, and `CURRENT_STATE.md`) for existing decisions (`DL-*`), approval records, and explicit non-selections.
+- **Separate locked policy from engineering proposals:** clearly state what `../docs/` locks (e.g., `DL-381` Free replica exclusion, Founding 50 6-month / 300 sub-month cap, no auto-conversion, zero raw SQL/rows in audit) versus what `../docs/` explicitly leaves unselected (e.g., exact numeric prices, quotas, query timeout caps). Never present an invented default as an approved policy.
+- **UI design tokens first:** before building or redesigning UI components, read `DESIGN.md` and `app/ui/resources/css/vega.css` and follow their Vega + `shadcn-vue` tokens, clean top-menu `max-w-[1440px]` layout, elevation utilities, and accessibility rules.
+
 ### Query Builder & Marko API First
 - **Inject `QueryBuilderFactoryInterface`** for queries instead of raw `ConnectionInterface` SQL. Use fluent `table()`, `select()`, `where()`, `whereExists()`, `lockForUpdate()`, `insert()`, `update()`, `updateReturning()`, and `max()`. Use `Sql::expr()` for database-computed values (`CURRENT_TIMESTAMP`, intervals, increments).
 - **Pass objects, not strings:** pass `DateTimeImmutable` and `BackedEnum` instances directly to query builder bindings rather than `->format()` or `->value`.

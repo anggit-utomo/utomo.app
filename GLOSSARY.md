@@ -49,3 +49,13 @@ _Avoid_: Status flag, webhook ACK
 **Redacted Audit Event**:
 An append-only, attributable record of an actor, scope, generation, and outcome that strictly excludes raw SQL, literals, parameters, customer rows, credentials, and payment secrets.
 _Avoid_: Debug log, request log
+
+## Database Studio
+
+**Database Studio**:
+The browser-based workspace for inspecting and operating on a **Database Resource** through separated **Authority Modes**. Activity initiated exclusively inside Database Studio never counts as **Activation**.
+_Avoid_: Admin console, pgAdmin clone, raw DB shell
+
+**Authority Mode**:
+A distinct, non-inheriting operational capability boundary inside **Database Studio** (`Explorer`, `Schema`, `Data`, `SQL`, `Insights`). Visibility or permission in one mode never grants authority in another.
+_Avoid_: Tab permission, Studio role, super-mode
