@@ -82,14 +82,20 @@ it('replays identical idempotency requests and returns 409 conflict on payload m
         expect($replay['intent_id'])->toBe($first['intent_id']);
         expect($replay['database_resource_id'])->toBe($first['database_resource_id']);
 
-        // Same key + different payload throws 409 Conflict
-        expect(fn () => $coordinator->acceptProvisionRequest(
-            $user['tenant_id'],
-            $user['project_id'],
-            $user['principal_id'],
-            'different-db',
-            'idem-key-001',
-        ))->toThrow(ProvisioningException::class, '409 Conflict');
+        // Same key + different payload throws 409 Conflict with structured httpStatus
+        try {
+            $coordinator->acceptProvisionRequest(
+                $user['tenant_id'],
+                $user['project_id'],
+                $user['principal_id'],
+                'different-db',
+                'idem-key-001',
+            );
+            $this->fail('Expected ProvisioningException::idempotencyConflict().');
+        } catch (ProvisioningException $exception) {
+            expect($exception->httpStatus)->toBe(409);
+            expect($exception->getMessage())->toContain('409 Conflict');
+        }
     });
 });
 
@@ -195,6 +201,24 @@ it('provisions a dedicated least-privilege database on tenant_plane_pg with PUBL
             $publicCheck = $admin->prepare("SELECT has_database_privilege('public', :db_name, 'CONNECT') AS can_connect");
             $publicCheck->execute(['db_name' => $dbName]);
             expect((bool) $publicCheck->fetchColumn())->toBeFalse();
+
+            // Verify PUBLIC has NO USAGE or CREATE privilege on schema public inside the new database
+            $tenantDbAdmin = $factory($dbName, 'utomo_tenant_admin', 'utomo_tenant_local_password');
+            $publicSchemaUsage = $tenantDbAdmin->query("SELECT has_schema_privilege('public', 'public', 'USAGE')");
+            expect((bool) $publicSchemaUsage->fetchColumn())->toBeFalse();
+            $publicSchemaCreate = $tenantDbAdmin->query("SELECT has_schema_privilege('public', 'public', 'CREATE')");
+            expect((bool) $publicSchemaCreate->fetchColumn())->toBeFalse();
+
+            // Verify initial credential_refs row was recorded (version 1, unrevoked, no plaintext password)
+            $credRef = $qb->create()
+                ->table('credential_refs')
+                ->select('generation', 'version', 'revoked_at')
+                ->where('database_resource_id', '=', $accepted['database_resource_id'])
+                ->first();
+            expect($credRef)->not->toBeNull();
+            expect((int) $credRef['generation'])->toBe(1);
+            expect((int) $credRef['version'])->toBe(1);
+            expect($credRef['revoked_at'])->toBeNull();
 
             // Verify tenant role has strictly least-privilege flags
             $roleCheck = $admin->prepare('SELECT rolsuper, rolcreatedb, rolcreaterole, rolbypassrls FROM pg_roles WHERE rolname = :role_name');

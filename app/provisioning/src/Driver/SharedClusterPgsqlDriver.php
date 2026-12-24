@@ -33,29 +33,43 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
         $this->assertValidIdentifier($dbName);
         $this->assertValidIdentifier($roleName);
 
-        $admin = ($this->connectionFactory)($this->adminDatabase, $this->adminUsername, $this->adminPassword);
-        $quotedDb = '"' . $dbName . '"';
-        $quotedRole = '"' . $roleName . '"';
-        $quotedPassword = $admin->quote($password);
+        $quotedDb = $this->quoteIdentifier($dbName);
+        $quotedRole = $this->quoteIdentifier($roleName);
+        $roleCreated = false;
+        $dbCreated = false;
 
-        // Least-privilege tenant role (no SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS).
-        $admin->exec(
-            sprintf(
-                'CREATE ROLE %s WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %s',
-                $quotedRole,
-                $quotedPassword,
-            ),
-        );
+        try {
+            $admin = $this->adminConnection();
+            $quotedPassword = $admin->quote($password);
 
-        // CREATE DATABASE cannot run inside a transaction block in PostgreSQL.
-        $admin->exec(sprintf('CREATE DATABASE %s OWNER %s', $quotedDb, $quotedRole));
-        $admin->exec(sprintf('REVOKE ALL ON DATABASE %s FROM PUBLIC', $quotedDb));
-        $admin->exec(sprintf('GRANT CONNECT, TEMPORARY ON DATABASE %s TO %s', $quotedDb, $quotedRole));
+            // Least-privilege tenant role (no SUPERUSER, CREATEDB, CREATEROLE, REPLICATION, BYPASSRLS).
+            $admin->exec(
+                sprintf(
+                    'CREATE ROLE %s WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD %s',
+                    $quotedRole,
+                    $quotedPassword,
+                ),
+            );
+            $roleCreated = true;
 
-        // Revoke PUBLIC privileges on the new database's public schema as well.
-        $tenantDbAdmin = ($this->connectionFactory)($dbName, $this->adminUsername, $this->adminPassword);
-        $tenantDbAdmin->exec('REVOKE ALL ON SCHEMA public FROM PUBLIC');
-        $tenantDbAdmin->exec(sprintf('GRANT USAGE, CREATE ON SCHEMA public TO %s', $quotedRole));
+            // CREATE DATABASE cannot run inside a transaction block in PostgreSQL.
+            $admin->exec(sprintf('CREATE DATABASE %s OWNER %s', $quotedDb, $quotedRole));
+            $dbCreated = true;
+
+            $admin->exec(sprintf('REVOKE ALL ON DATABASE %s FROM PUBLIC', $quotedDb));
+            $admin->exec(sprintf('GRANT CONNECT, TEMPORARY ON DATABASE %s TO %s', $quotedDb, $quotedRole));
+
+            // Revoke PUBLIC privileges on the new database's public schema as well.
+            $tenantDbAdmin = ($this->connectionFactory)($dbName, $this->adminUsername, $this->adminPassword);
+            $tenantDbAdmin->exec('REVOKE ALL ON SCHEMA public FROM PUBLIC');
+            $tenantDbAdmin->exec(sprintf('GRANT USAGE, CREATE ON SCHEMA public TO %s', $quotedRole));
+        } catch (Throwable $exception) {
+            if ($dbCreated || $roleCreated) {
+                $this->bestEffortCleanup($dbName, $roleName, $dbCreated, $roleCreated);
+            }
+
+            throw ProvisioningException::driverFailure('provision', $exception);
+        }
     }
 
     public function verifyConnectivity(string $dbName, string $roleName, string $password): bool
@@ -78,14 +92,47 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
         $this->assertValidIdentifier($dbName);
         $this->assertValidIdentifier($roleName);
 
-        $admin = ($this->connectionFactory)($this->adminDatabase, $this->adminUsername, $this->adminPassword);
-        $stmt = $admin->prepare(
-            'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :db_name AND pid <> pg_backend_pid()',
-        );
-        $stmt->execute(['db_name' => $dbName]);
+        try {
+            $admin = $this->adminConnection();
+            $stmt = $admin->prepare(
+                'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :db_name AND pid <> pg_backend_pid()',
+            );
+            $stmt->execute(['db_name' => $dbName]);
 
-        $admin->exec(sprintf('DROP DATABASE IF EXISTS "%s"', $dbName));
-        $admin->exec(sprintf('DROP ROLE IF EXISTS "%s"', $roleName));
+            $admin->exec(sprintf('DROP DATABASE IF EXISTS %s', $this->quoteIdentifier($dbName)));
+            $admin->exec(sprintf('DROP ROLE IF EXISTS %s', $this->quoteIdentifier($roleName)));
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('deprovision', $exception);
+        }
+    }
+
+    private function bestEffortCleanup(string $dbName, string $roleName, bool $dropDb, bool $dropRole): void
+    {
+        try {
+            $admin = $this->adminConnection();
+            if ($dropDb) {
+                $stmt = $admin->prepare(
+                    'SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = :db_name AND pid <> pg_backend_pid()',
+                );
+                $stmt->execute(['db_name' => $dbName]);
+                $admin->exec(sprintf('DROP DATABASE IF EXISTS %s', $this->quoteIdentifier($dbName)));
+            }
+            if ($dropRole) {
+                $admin->exec(sprintf('DROP ROLE IF EXISTS %s', $this->quoteIdentifier($roleName)));
+            }
+        } catch (Throwable) {
+            // Preserve the original provisioning failure.
+        }
+    }
+
+    private function adminConnection(): PDO
+    {
+        return ($this->connectionFactory)($this->adminDatabase, $this->adminUsername, $this->adminPassword);
+    }
+
+    private function quoteIdentifier(string $identifier): string
+    {
+        return '"' . $identifier . '"';
     }
 
     private function assertValidIdentifier(string $identifier): void

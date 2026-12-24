@@ -26,6 +26,9 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
 
     private const int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 
+    // Advisory lock key namespace: 51000 (provisioning idempotency).
+    private const int IDEMPOTENCY_LOCK_NAMESPACE = 51000;
+
     public function __construct(
         private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly TransactionInterface $transactions,
@@ -80,6 +83,10 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
         ): array {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
 
+            // Serialize first-time idempotency inserts for the same scope+key (PostgreSQL advisory lock).
+            $lockKey = self::IDEMPOTENCY_LOCK_NAMESPACE + (abs(crc32($tenantId . ':' . $principalId . ':' . $keyDigest)) % 100000);
+            $this->queryBuilder->create()->raw('SELECT pg_advisory_xact_lock(?)', [$lockKey]);
+
             $project = $this->queryBuilder->create()
                 ->table('projects')
                 ->select('id')
@@ -116,15 +123,14 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                     throw ProvisioningException::intentNotFound((string) $existingRecord['operation_intent_id']);
                 }
 
-                return [
-                    'http_status' => 202,
-                    'replayed' => true,
-                    'intent_id' => (string) $intent['id'],
-                    'database_resource_id' => (string) $intent['target_resource_id'],
-                    'generation' => (int) $intent['target_generation'],
-                    'status' => (string) $intent['status'],
-                    'safe_to_redispatch' => (bool) $intent['safe_to_redispatch'],
-                ];
+                return $this->acceptedResponse(
+                    replayed: true,
+                    intentId: (string) $intent['id'],
+                    resourceId: (string) $intent['target_resource_id'],
+                    generation: (int) $intent['target_generation'],
+                    status: (string) $intent['status'],
+                    safeToRedispatch: (bool) $intent['safe_to_redispatch'],
+                );
             }
 
             $resourceId = self::uuidV4();
@@ -184,15 +190,14 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 status: OperationIntentStatus::Accepted->value,
             );
 
-            return [
-                'http_status' => 202,
-                'replayed' => false,
-                'intent_id' => $intentId,
-                'database_resource_id' => $resourceId,
-                'generation' => $generation,
-                'status' => OperationIntentStatus::Accepted->value,
-                'safe_to_redispatch' => false,
-            ];
+            return $this->acceptedResponse(
+                replayed: false,
+                intentId: $intentId,
+                resourceId: $resourceId,
+                generation: $generation,
+                status: OperationIntentStatus::Accepted->value,
+                safeToRedispatch: false,
+            );
         });
 
         return $result;
@@ -224,7 +229,11 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
             }
 
             if ((string) $intent['status'] !== OperationIntentStatus::Accepted->value) {
-                throw ProvisioningException::notSafeToRedispatch($intentId, (string) $intent['status']);
+                throw ProvisioningException::notSafeToRedispatch(
+                    $intentId,
+                    (string) $intent['status'],
+                    (bool) $intent['safe_to_redispatch'],
+                );
             }
 
             $resourceId = (string) $intent['target_resource_id'];
@@ -281,6 +290,7 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 ->table('database_resources')
                 ->where('id', '=', $context['resource_id'])
                 ->where('generation', '=', $context['generation'])
+                ->where('status', '=', DatabaseResourceStatus::Provisioning)
                 ->update(['status' => DatabaseResourceStatus::Ready]);
 
             $this->queryBuilder->create()
@@ -294,6 +304,17 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 ]);
 
             $this->queryBuilder->create()
+                ->table('credential_refs')
+                ->insert([
+                    'id' => self::uuidV4(),
+                    'database_resource_id' => $context['resource_id'],
+                    'generation' => $context['generation'],
+                    'version' => 1,
+                    'revoked_at' => null,
+                    'revocation_verified_at' => null,
+                ]);
+
+            $this->queryBuilder->create()
                 ->table('outcome_evidences')
                 ->insert([
                     'id' => self::uuidV4(),
@@ -303,7 +324,7 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                     'evidence_type' => EvidenceType::ProvisionVerified,
                     'summary_json' => JsonEncoder::encode([
                         'verified' => true,
-                        'public_revoked' => true,
+                        'connectivity_verified' => true,
                     ]),
                 ]);
 
@@ -317,14 +338,13 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 status: DatabaseResourceStatus::Ready->value,
             );
 
-            return [
-                'intent_id' => $context['intent_id'],
-                'database_resource_id' => $context['resource_id'],
-                'generation' => $context['generation'],
-                'intent_status' => OperationIntentStatus::Succeeded->value,
-                'resource_status' => DatabaseResourceStatus::Ready->value,
-                'safe_to_redispatch' => false,
-            ];
+            return $this->executionResponse(
+                intentId: $context['intent_id'],
+                resourceId: $context['resource_id'],
+                generation: $context['generation'],
+                intentStatus: OperationIntentStatus::Succeeded->value,
+                resourceStatus: DatabaseResourceStatus::Ready->value,
+            );
         });
 
         return $completed;
@@ -343,17 +363,21 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
      */
     private function markOutcomeUnknown(array $context, string $reason): array
     {
+        $reasonCode = $reason !== '' ? 'driver_ambiguous_failure' : 'unknown';
+
         /** @var array{intent_id: string, database_resource_id: string, generation: int, intent_status: string, resource_status: string, safe_to_redispatch: bool} $unknown */
-        $unknown = $this->transactions->transaction(function () use ($context): array {
+        $unknown = $this->transactions->transaction(function () use ($context, $reasonCode): array {
             $this->queryBuilder->create()
                 ->table('database_resources')
                 ->where('id', '=', $context['resource_id'])
                 ->where('generation', '=', $context['generation'])
+                ->where('status', '=', DatabaseResourceStatus::Provisioning)
                 ->update(['status' => DatabaseResourceStatus::Unknown]);
 
             $this->queryBuilder->create()
                 ->table('operation_intents')
                 ->where('id', '=', $context['intent_id'])
+                ->where('status', '=', OperationIntentStatus::InProgress)
                 ->update([
                     'status' => OperationIntentStatus::OutcomeUnknown,
                     'safe_to_redispatch' => false,
@@ -368,19 +392,76 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 generation: $context['generation'],
                 outcome: 'outcome_unknown',
                 status: OperationIntentStatus::OutcomeUnknown->value,
+                reasonCode: $reasonCode,
             );
 
-            return [
-                'intent_id' => $context['intent_id'],
-                'database_resource_id' => $context['resource_id'],
-                'generation' => $context['generation'],
-                'intent_status' => OperationIntentStatus::OutcomeUnknown->value,
-                'resource_status' => DatabaseResourceStatus::Unknown->value,
-                'safe_to_redispatch' => false,
-            ];
+            return $this->executionResponse(
+                intentId: $context['intent_id'],
+                resourceId: $context['resource_id'],
+                generation: $context['generation'],
+                intentStatus: OperationIntentStatus::OutcomeUnknown->value,
+                resourceStatus: DatabaseResourceStatus::Unknown->value,
+            );
         });
 
         return $unknown;
+    }
+
+    /**
+     * @return array{
+     *     http_status: int,
+     *     replayed: bool,
+     *     intent_id: string,
+     *     database_resource_id: string,
+     *     generation: int,
+     *     status: string,
+     *     safe_to_redispatch: bool
+     * }
+     */
+    private function acceptedResponse(
+        bool $replayed,
+        string $intentId,
+        string $resourceId,
+        int $generation,
+        string $status,
+        bool $safeToRedispatch,
+    ): array {
+        return [
+            'http_status' => 202,
+            'replayed' => $replayed,
+            'intent_id' => $intentId,
+            'database_resource_id' => $resourceId,
+            'generation' => $generation,
+            'status' => $status,
+            'safe_to_redispatch' => $safeToRedispatch,
+        ];
+    }
+
+    /**
+     * @return array{
+     *     intent_id: string,
+     *     database_resource_id: string,
+     *     generation: int,
+     *     intent_status: string,
+     *     resource_status: string,
+     *     safe_to_redispatch: bool
+     * }
+     */
+    private function executionResponse(
+        string $intentId,
+        string $resourceId,
+        int $generation,
+        string $intentStatus,
+        string $resourceStatus,
+    ): array {
+        return [
+            'intent_id' => $intentId,
+            'database_resource_id' => $resourceId,
+            'generation' => $generation,
+            'intent_status' => $intentStatus,
+            'resource_status' => $resourceStatus,
+            'safe_to_redispatch' => false,
+        ];
     }
 
     private function recordAudit(
@@ -391,7 +472,17 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
         int $generation,
         string $outcome,
         string $status,
+        ?string $reasonCode = null,
     ): void {
+        $metadata = [
+            'resource_id' => $resourceId,
+            'generation' => $generation,
+            'status' => $status,
+        ];
+        if ($reasonCode !== null) {
+            $metadata['reason_code'] = $reasonCode;
+        }
+
         $this->auditLogger->record(
             id: self::uuidV4(),
             tenantId: $tenantId,
@@ -401,11 +492,7 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
             targetId: $resourceId,
             targetGeneration: $generation,
             outcome: $outcome,
-            metadata: [
-                'resource_id' => $resourceId,
-                'generation' => $generation,
-                'status' => $status,
-            ],
+            metadata: $metadata,
         );
     }
 
