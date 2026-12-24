@@ -87,6 +87,68 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
         }
     }
 
+    public function rotatePassword(string $roleName, string $newPassword): void
+    {
+        $this->assertValidIdentifier($roleName);
+
+        try {
+            $admin = $this->adminConnection();
+            $admin->exec(sprintf(
+                'ALTER ROLE %s WITH PASSWORD %s',
+                $this->quoteIdentifier($roleName),
+                $admin->quote($newPassword),
+            ));
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('rotate_password', $exception);
+        }
+    }
+
+    public function terminateActiveSessions(string $dbName, string $roleName): int
+    {
+        $this->assertValidIdentifier($dbName);
+        $this->assertValidIdentifier($roleName);
+
+        try {
+            $admin = $this->adminConnection();
+            $stmt = $admin->prepare(
+                'SELECT COUNT(*) FROM ('
+                . 'SELECT pg_terminate_backend(pid) AS terminated FROM pg_stat_activity '
+                . 'WHERE datname = :db_name AND usename = :role_name AND pid <> pg_backend_pid()'
+                . ') t WHERE t.terminated = true',
+            );
+            $stmt->execute([
+                'db_name' => $dbName,
+                'role_name' => $roleName,
+            ]);
+
+            return (int) $stmt->fetchColumn();
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('terminate_sessions', $exception);
+        }
+    }
+
+    public function countActiveSessions(string $dbName, string $roleName): int
+    {
+        $this->assertValidIdentifier($dbName);
+        $this->assertValidIdentifier($roleName);
+
+        try {
+            $admin = $this->adminConnection();
+            $stmt = $admin->prepare(
+                'SELECT COUNT(*) FROM pg_stat_activity '
+                . 'WHERE datname = :db_name AND usename = :role_name AND pid <> pg_backend_pid()',
+            );
+            $stmt->execute([
+                'db_name' => $dbName,
+                'role_name' => $roleName,
+            ]);
+
+            return (int) $stmt->fetchColumn();
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('count_sessions', $exception);
+        }
+    }
+
     public function deprovision(string $dbName, string $roleName): void
     {
         $this->assertValidIdentifier($dbName);

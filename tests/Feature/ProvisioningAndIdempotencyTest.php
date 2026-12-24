@@ -39,6 +39,18 @@ function noopProvisioningDriver(): ProvisioningDriverInterface
             return true;
         }
 
+        public function rotatePassword(string $roleName, string $newPassword): void {}
+
+        public function terminateActiveSessions(string $dbName, string $roleName): int
+        {
+            return 0;
+        }
+
+        public function countActiveSessions(string $dbName, string $roleName): int
+        {
+            return 0;
+        }
+
         public function deprovision(string $dbName, string $roleName): void {}
     };
 }
@@ -121,6 +133,18 @@ it('sets outcome_unknown and blocks blind retry on ambiguous driver failure', fu
             public function verifyConnectivity(string $dbName, string $roleName, string $password): bool
             {
                 return false;
+            }
+
+            public function rotatePassword(string $roleName, string $newPassword): void {}
+
+            public function terminateActiveSessions(string $dbName, string $roleName): int
+            {
+                return 0;
+            }
+
+            public function countActiveSessions(string $dbName, string $roleName): int
+            {
+                return 0;
             }
 
             public function deprovision(string $dbName, string $roleName): void {}
