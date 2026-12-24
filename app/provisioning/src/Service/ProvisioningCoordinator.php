@@ -12,10 +12,12 @@ use App\Provisioning\Enum\DatabaseResourceStatus;
 use App\Provisioning\Enum\EvidenceType;
 use App\Provisioning\Enum\OperationIntentStatus;
 use App\Provisioning\Exception\ProvisioningException;
+use App\Provisioning\Job\ProvisionDatabaseJob;
 use Marko\Core\Support\JsonEncoder;
 use Marko\Database\Connection\TransactionInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Database\Query\Sql;
+use Marko\Queue\QueueInterface;
 use Throwable;
 
 class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
@@ -35,6 +37,7 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
         private readonly MembershipCheckerInterface $membershipChecker,
         private readonly AuditLoggerInterface $auditLogger,
         private readonly ProvisioningDriverInterface $driver,
+        private readonly ?QueueInterface $queue = null,
     ) {}
 
     /**
@@ -199,6 +202,11 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 safeToRedispatch: false,
             );
         });
+
+        // Dispatch only for fresh (non-replayed) intents after transaction commits.
+        if (!$result['replayed'] && $this->queue !== null) {
+            $this->queue->push(new ProvisionDatabaseJob($result['intent_id']));
+        }
 
         return $result;
     }
