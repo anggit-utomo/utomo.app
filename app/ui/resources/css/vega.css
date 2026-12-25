@@ -1,71 +1,208 @@
 @import "tailwindcss";
 
 /*
- * Vega Design System Tokens (adapted from shadcn-vega-faiz for utomo.app)
- * - Soft-grey ground, white raised surfaces, single black primary action
- * - Single font weight (400): hierarchy via size, spacing, and contrast
- * - WCAG 2.2 AA contrast verified on all foreground/background pairs
+ * utomo.app Vega Design System Tokens (see ../../DESIGN.md)
+ * - Soft grey ground (#f9f9f9), white raised surfaces (#ffffff), one black primary action (#202020)
+ * - Single font weight (500): hierarchy via size, spacing, and contrast
+ * - Full semantic light/dark tokens + 7 crisp elevation utilities + prefers-reduced-motion
  */
 :root {
-  --vega-ground: #F5F5F5;
-  --vega-surface: #FFFFFF;
-  --vega-surface-subtle: #FAFAFA;
-  --vega-border: #E5E5E5;
-  --vega-ink: #111111;
-  --vega-muted: #525252;
-  --vega-primary: #111111;
-  --vega-primary-fg: #FFFFFF;
-  --vega-positive-bg: #ECFDF5;
-  --vega-positive-fg: #065F46;
-  --vega-warning-bg: #FFFBEB;
-  --vega-warning-fg: #92400E;
-  --vega-neutral-bg: #F4F4F5;
-  --vega-neutral-fg: #3F3F46;
-  --vega-radius: 10px;
-  --vega-weight: 400;
+  --background: #f9f9f9;
+  --foreground: #202020;
+  --card: #ffffff;
+  --card-foreground: #202020;
+  --popover: #ffffff;
+  --popover-foreground: #202020;
+  --primary: #202020;
+  --primary-foreground: #fcfcfc;
+  --secondary: #ffffff;
+  --secondary-foreground: #202020;
+  --muted: #f0f0f0;
+  --muted-foreground: #646464;
+  --accent: rgb(32 32 32 / 0.05);
+  --accent-foreground: #202020;
+  --destructive: #ce2c31;
+  --border: #d9d9d9;
+  --input: #f0f0f0;
+  --ring: #838383;
+
+  /* Backward-compatible aliases for existing Phase 1/2 components */
+  --vega-ground: var(--background);
+  --vega-surface: var(--card);
+  --vega-surface-subtle: var(--muted);
+  --vega-border: var(--border);
+  --vega-ink: var(--foreground);
+  --vega-muted: var(--muted-foreground);
+  --vega-primary: var(--primary);
+  --vega-primary-fg: var(--primary-foreground);
+  --vega-positive-bg: #ecfdf5;
+  --vega-positive-fg: #065f46;
+  --vega-warning-bg: #fffbeb;
+  --vega-warning-fg: #92400e;
+  --vega-neutral-bg: #f4f4f5;
+  --vega-neutral-fg: #3f3f46;
+  --vega-radius: 8px;
+  --vega-weight: 500;
+  --vega-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.dark {
+  --background: #080808;
+  --foreground: #eeeeee;
+  --card: #191919;
+  --card-foreground: #eeeeee;
+  --popover: #191919;
+  --popover-foreground: #eeeeee;
+  --primary: #eeeeee;
+  --primary-foreground: #111111;
+  --secondary: #222222;
+  --secondary-foreground: #eeeeee;
+  --muted: #222222;
+  --muted-foreground: #b4b4b4;
+  --accent: rgb(238 238 238 / 0.06);
+  --accent-foreground: #eeeeee;
+  --destructive: #ff9592;
+  --border: #313131;
+  --input: #222222;
+  --ring: #7b7b7b;
+}
+
+.dark .vega-surface,
+.dark [data-raised="true"] {
+  --secondary: #2a2a2a;
+  --muted: #2a2a2a;
+  --input: #2a2a2a;
 }
 
 html,
 body {
-  background-color: var(--vega-ground);
-  color: var(--vega-ink);
+  background-color: var(--background);
+  color: var(--foreground);
   font-weight: var(--vega-weight);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "Paper Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Elevation utilities (DESIGN.md §5) */
+.shadow-button {
+  box-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12), 0 0 0 1px rgb(32 32 32 / 0.08);
+}
+
+.shadow-primary {
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 1px 2px 0 rgb(32 32 32 / 0.16);
+}
+
+.shadow-badge {
+  box-shadow: 0 1px 2px 0 color-mix(in srgb, currentColor 16%, transparent),
+    0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.shadow-table {
+  box-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12);
+}
+
+.shadow-card {
+  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.07),
+    0 1px 2px 0 rgb(32 32 32 / 0.12),
+    0 3px 4px -2px rgb(32 32 32 / 0.08);
+}
+
+.shadow-menu {
+  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.08),
+    0 1px 2px 0 rgb(32 32 32 / 0.12),
+    0 4px 8px -4px rgb(32 32 32 / 0.16);
+}
+
+.shadow-modal {
+  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.07),
+    0 1px 2px 0 rgb(32 32 32 / 0.14),
+    0 6px 8px -4px rgb(32 32 32 / 0.14);
+}
+
+.field-surface {
+  background-color: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 1px 1px -1px rgb(0 0 0 / 0.1),
+    0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+.field-surface:focus {
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.28), 0 1px 2px 0 rgb(0 0 0 / 0.06);
+  outline: none;
 }
 
 .vega-surface {
-  background-color: var(--vega-surface);
-  border: 1px solid var(--vega-border);
+  background-color: var(--card);
+  color: var(--card-foreground);
   border-radius: var(--vega-radius);
+  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.07),
+    0 1px 2px 0 rgb(32 32 32 / 0.12),
+    0 3px 4px -2px rgb(32 32 32 / 0.08);
 }
 
 .vega-btn-primary {
-  background-color: var(--vega-primary);
-  color: var(--vega-primary-fg);
-  border-radius: 8px;
-  padding: 0.625rem 1rem;
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-size: 13px;
   font-weight: var(--vega-weight);
+  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 1px 2px 0 rgb(32 32 32 / 0.16);
+  transition: transform 150ms var(--vega-ease), opacity 150ms var(--vega-ease);
   cursor: pointer;
 }
 
+.vega-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
 .vega-btn-secondary {
-  background-color: var(--vega-surface);
-  color: var(--vega-ink);
-  border: 1px solid var(--vega-border);
-  border-radius: 8px;
-  padding: 0.625rem 1rem;
+  background-color: var(--secondary);
+  color: var(--secondary-foreground);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  font-size: 13px;
   font-weight: var(--vega-weight);
+  box-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12), 0 0 0 1px rgb(32 32 32 / 0.08);
+  transition: transform 150ms var(--vega-ease), background-color 150ms var(--vega-ease);
+  cursor: pointer;
+}
+
+.vega-btn-secondary:hover:not(:disabled) {
+  background-color: var(--accent);
+}
+
+.vega-btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .vega-btn-secondary:disabled {
-  color: var(--vega-muted);
-  background-color: var(--vega-surface-subtle);
+  color: var(--muted-foreground);
+  background-color: var(--muted);
   cursor: not-allowed;
 }
 
-/* Keyboard navigation: high-contrast focus-visible ring across all interactive elements */
 :focus-visible {
-  outline: 2px solid var(--vega-primary);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vega-btn-primary,
+  .vega-btn-secondary {
+    transition: opacity 150ms linear;
+  }
+
+  .vega-btn-primary:active:not(:disabled),
+  .vega-btn-secondary:active:not(:disabled) {
+    transform: none;
+  }
 }

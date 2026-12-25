@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { router } from '@inertiajs/vue3'
-import { ref } from 'vue'
+import { Link, router } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
+import AppLayout from '../Layouts/AppLayout.vue'
 import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
 
@@ -62,12 +63,10 @@ const logicalName = ref('')
 const feedback = ref<string | null>(null)
 const activeCredential = ref<CredentialPayload | null>(props.initialCredential ?? null)
 
+const planLabel = computed(() => (props.founding50?.status === 'active' ? 'Pro · Founding 50' : 'Free'))
+
 const dismissCredential = (): void => {
   activeCredential.value = null
-}
-
-const logout = (): void => {
-  router.post('/logout')
 }
 
 const claimFounding50 = async (): Promise<void> => {
@@ -123,51 +122,41 @@ const revokeCredential = async (db: DatabaseItem): Promise<void> => {
 </script>
 
 <template>
-  <main class="min-h-screen bg-[#F5F5F5] p-6">
-    <div class="mx-auto max-w-5xl space-y-6">
-      <header class="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 class="text-2xl text-[#111111]">utomo.app</h1>
-          <p class="text-sm text-[#525252]">Control Plane — PostgreSQL 16</p>
-        </div>
-        <button type="button" class="vega-btn-secondary text-sm" @click="logout">
-          Sign out
-        </button>
-      </header>
-
+  <AppLayout active-nav="dashboard" :plan-label="planLabel">
+    <div class="flex flex-col gap-6">
       <!-- Unverified Email Banner -->
-      <section v-if="!props.emailVerified" role="status" class="vega-surface border-[#FDE68A] bg-[#FFFBEB] p-4">
-        <p class="text-sm text-[#92400E]">
+      <section v-if="!props.emailVerified" role="status" class="rounded-[8px] bg-[var(--vega-warning-bg)] p-4">
+        <p class="text-[13px] text-[var(--vega-warning-fg)]">
           Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 50 slot.
         </p>
       </section>
 
-      <p v-if="feedback" role="status" class="vega-surface p-3 text-sm text-[#111111]">
+      <p v-if="feedback" role="status" class="vega-surface p-3 text-[13px] text-[var(--foreground)]">
         {{ feedback }}
       </p>
 
       <!-- Founding 50 Banner -->
-      <section v-if="props.founding50" class="vega-surface flex flex-wrap items-center justify-between gap-4 p-5">
-        <div>
+      <section v-if="props.founding50" class="vega-surface flex flex-wrap items-center justify-between gap-4 p-6">
+        <div class="flex flex-col gap-1">
           <div class="flex items-center gap-2">
-            <h2 class="text-base text-[#111111]">Founding 50 · Slot #{{ props.founding50.slot_number }}</h2>
+            <h2 class="text-[16px]">Founding 50 · Slot #{{ props.founding50.slot_number }}</h2>
             <StatusBadge :badge="props.founding50.badge" />
           </div>
-          <p class="mt-1 text-sm text-[#525252]">
+          <p class="text-[13px] text-[var(--muted-foreground)]">
             6 free Pro months start only on your first verified usable database resource. No automatic paid conversion.
           </p>
         </div>
       </section>
-      <section v-else class="vega-surface flex flex-wrap items-center justify-between gap-4 p-5">
-        <div>
-          <h2 class="text-base text-[#111111]">Founding 50</h2>
-          <p class="mt-1 text-sm text-[#525252]">
+      <section v-else class="vega-surface flex flex-wrap items-center justify-between gap-4 p-6">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-[16px]">Founding 50</h2>
+          <p class="text-[13px] text-[var(--muted-foreground)]">
             Claim one reserved slot (6 free Pro months starting on your first verified usable database).
           </p>
         </div>
         <button
           type="button"
-          class="vega-btn-primary text-sm"
+          class="vega-btn-primary"
           :disabled="!props.emailVerified"
           @click="claimFounding50"
         >
@@ -176,51 +165,53 @@ const revokeCredential = async (db: DatabaseItem): Promise<void> => {
       </section>
 
       <!-- Provision Database Form -->
-      <section class="vega-surface p-5">
-        <h2 class="text-base text-[#111111]">Provision PostgreSQL database</h2>
-        <p class="mt-1 text-sm text-[#525252]">
-          Requests are accepted asynchronously (202 Accepted) with Idempotency-Key protection.
-        </p>
-        <form class="mt-4 flex flex-wrap items-end gap-3" @submit.prevent="provisionDatabase">
-          <div class="min-w-[240px] flex-1">
-            <label for="logical-name" class="block text-sm text-[#111111]">Logical name</label>
+      <section class="vega-surface flex flex-col gap-4 p-6">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-[16px]">Provision PostgreSQL database</h2>
+          <p class="text-[13px] text-[var(--muted-foreground)]">
+            Requests are accepted asynchronously (202 Accepted) with Idempotency-Key protection.
+          </p>
+        </div>
+        <form class="flex flex-wrap items-end gap-3" @submit.prevent="provisionDatabase">
+          <div class="flex min-w-[240px] flex-1 flex-col gap-1.5">
+            <label for="logical-name" class="text-[13px] text-[var(--foreground)]">Logical name</label>
             <input
               id="logical-name"
               v-model="logicalName"
               type="text"
               required
               placeholder="app-db"
-              class="mt-1 w-full rounded-lg border border-[#E5E5E5] bg-[#FFFFFF] px-3 py-2 text-sm text-[#111111]"
+              class="field-surface w-full rounded-[6px] px-3 py-2 text-[13px]"
             />
           </div>
-          <button type="submit" class="vega-btn-primary text-sm">
+          <button type="submit" class="vega-btn-primary">
             Create database
           </button>
         </form>
       </section>
 
       <!-- Database Resources Table -->
-      <section class="vega-surface p-5">
-        <h2 class="text-base text-[#111111]">Databases</h2>
-        <div class="mt-4 overflow-x-auto">
-          <table class="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-[#E5E5E5] text-[#525252]">
-                <th class="py-2 pr-4 font-normal">Name</th>
-                <th class="py-2 pr-4 font-normal">Generation</th>
-                <th class="py-2 pr-4 font-normal">Status</th>
-                <th class="py-2 pr-4 font-normal">Activation</th>
-                <th class="py-2 font-normal">Credentials</th>
+      <section id="databases" class="vega-surface flex flex-col gap-4 p-6">
+        <h2 class="text-[16px]">Databases</h2>
+        <div class="overflow-x-auto rounded-[8px] shadow-table">
+          <table class="w-full border-collapse text-left text-[13px]">
+            <thead class="bg-[var(--muted)] text-[11px] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="px-3 py-2">Name</th>
+                <th class="px-3 py-2">Generation</th>
+                <th class="px-3 py-2">Status</th>
+                <th class="px-3 py-2">Activation</th>
+                <th class="px-3 py-2">Actions</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="db in props.databases" :key="db.id" class="border-b border-[#E5E5E5] last:border-b-0">
-                <td class="py-3 pr-4 text-[#111111]">{{ db.logical_name }}</td>
-                <td class="py-3 pr-4 text-[#525252]">g{{ db.generation }}</td>
-                <td class="py-3 pr-4">
+              <tr v-for="db in props.databases" :key="db.id" class="border-t border-[var(--border)]">
+                <td class="px-3 py-3 font-mono text-[12px]">{{ db.logical_name }}</td>
+                <td class="px-3 py-3 tabular-nums text-[var(--muted-foreground)]">g{{ db.generation }}</td>
+                <td class="px-3 py-3">
                   <StatusBadge :badge="db.badge" />
                 </td>
-                <td class="py-3 pr-4">
+                <td class="px-3 py-3">
                   <StatusBadge
                     :badge="
                       db.activated
@@ -229,19 +220,26 @@ const revokeCredential = async (db: DatabaseItem): Promise<void> => {
                     "
                   />
                 </td>
-                <td class="py-3">
-                  <div class="flex gap-2">
-                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-xs" @click="rotateCredential(db)">
+                <td class="px-3 py-3">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <Link
+                      v-if="db.status === 'ready'"
+                      :href="`/databases/${db.id}/studio`"
+                      class="vega-btn-primary px-2.5 py-1 text-[12px]"
+                    >
+                      Open Studio
+                    </Link>
+                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-[12px]" @click="rotateCredential(db)">
                       Rotate
                     </button>
-                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-xs" @click="revokeCredential(db)">
+                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-[12px]" @click="revokeCredential(db)">
                       Revoke
                     </button>
                   </div>
                 </td>
               </tr>
               <tr v-if="props.databases.length === 0">
-                <td colspan="5" class="py-6 text-center text-[#525252]">No databases provisioned yet.</td>
+                <td colspan="5" class="px-3 py-6 text-center text-[var(--muted-foreground)]">No databases provisioned yet.</td>
               </tr>
             </tbody>
           </table>
@@ -249,30 +247,32 @@ const revokeCredential = async (db: DatabaseItem): Promise<void> => {
       </section>
 
       <!-- Redacted Audit Events -->
-      <section class="vega-surface p-5">
-        <h2 class="text-base text-[#111111]">Redacted audit events</h2>
-        <p class="mt-1 text-sm text-[#525252]">
-          Append-only record of control-plane events. Passwords, SQL, and row data are never stored.
-        </p>
-        <div class="mt-4 overflow-x-auto">
-          <table class="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-[#E5E5E5] text-[#525252]">
-                <th class="py-2 pr-4 font-normal">Action</th>
-                <th class="py-2 pr-4 font-normal">Target</th>
-                <th class="py-2 pr-4 font-normal">Outcome</th>
-                <th class="py-2 font-normal">Timestamp</th>
+      <section id="activity" class="vega-surface flex flex-col gap-4 p-6">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-[16px]">Redacted audit events</h2>
+          <p class="text-[13px] text-[var(--muted-foreground)]">
+            Append-only record of control-plane events. Passwords, SQL, and row data are never stored.
+          </p>
+        </div>
+        <div class="overflow-x-auto rounded-[8px] shadow-table">
+          <table class="w-full border-collapse text-left text-[13px]">
+            <thead class="bg-[var(--muted)] text-[11px] text-[var(--muted-foreground)]">
+              <tr>
+                <th class="px-3 py-2">Action</th>
+                <th class="px-3 py-2">Target</th>
+                <th class="px-3 py-2">Outcome</th>
+                <th class="px-3 py-2">Timestamp</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="event in props.auditEvents" :key="event.id" class="border-b border-[#E5E5E5] last:border-b-0">
-                <td class="py-2.5 pr-4 text-[#111111]">{{ event.action }}</td>
-                <td class="py-2.5 pr-4 text-[#525252]">{{ event.target_type }}</td>
-                <td class="py-2.5 pr-4 text-[#525252]">{{ event.outcome }}</td>
-                <td class="py-2.5 text-[#525252]">{{ event.created_at }}</td>
+              <tr v-for="event in props.auditEvents" :key="event.id" class="border-t border-[var(--border)]">
+                <td class="px-3 py-2.5 font-mono text-[12px]">{{ event.action }}</td>
+                <td class="px-3 py-2.5 text-[var(--muted-foreground)]">{{ event.target_type }}</td>
+                <td class="px-3 py-2.5 text-[var(--muted-foreground)]">{{ event.outcome }}</td>
+                <td class="px-3 py-2.5 tabular-nums text-[var(--muted-foreground)]">{{ event.created_at }}</td>
               </tr>
               <tr v-if="props.auditEvents.length === 0">
-                <td colspan="4" class="py-6 text-center text-[#525252]">No audit events recorded yet.</td>
+                <td colspan="4" class="px-3 py-6 text-center text-[var(--muted-foreground)]">No audit events recorded yet.</td>
               </tr>
             </tbody>
           </table>
@@ -281,5 +281,5 @@ const revokeCredential = async (db: DatabaseItem): Promise<void> => {
     </div>
 
     <OneTimeCredentialModal :credential="activeCredential" @dismiss="dismissCredential" />
-  </main>
+  </AppLayout>
 </template>
