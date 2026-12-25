@@ -146,6 +146,7 @@ it('manages invitations, RBAC, last-owner protection, and ownership transfer wit
         expect($actions)->toContain('tenant.invitation_created');
         expect($actions)->toContain('tenant.invitation_accepted');
         expect($actions)->toContain('tenant.invitation_revoked');
+        expect($actions)->toContain('tenant.invitation_denied');
         expect($actions)->toContain('tenant.ownership_transferred');
 
         $serializedAudit = json_encode($events);

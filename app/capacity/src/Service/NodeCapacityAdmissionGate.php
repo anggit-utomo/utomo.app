@@ -19,7 +19,7 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
         private readonly int $mgmtRamMb,
         private readonly int $headroomReserveMb,
         private readonly int $perDbRamMb,
-        private readonly string $defaultNodeId = 'node-1',
+        private readonly string $defaultNodeId,
     ) {}
 
     public function assertAdmissible(?string $nodeId = null, ?int $additionalRamMb = null): void

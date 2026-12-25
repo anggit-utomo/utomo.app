@@ -8,7 +8,8 @@
         "marko/core": "*",
         "marko/config": "*",
         "marko/database": "*",
-        "app/audit": "*"
+        "app/audit": "*",
+        "app/provisioning": "*"
     },
     "require-dev": {
         "marko/testing": "*",

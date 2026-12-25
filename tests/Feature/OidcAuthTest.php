@@ -216,12 +216,13 @@ it('enforces dual-verified safe account linking', function (): void {
         expect($relogin['created'])->toBeFalse();
 
         $actions = array_column($audit->listForTenant($existing['tenant_id'], $existing['principal_id']), 'action');
+        expect($actions)->toContain('auth.oidc_link_denied');
         expect($actions)->toContain('auth.oidc_linked');
         expect($actions)->toContain('auth.oidc_login');
     });
 });
 
-it('rejects callback when provider returns a mismatched nonce claim', function (): void {
+it('rejects callback when provider returns a mismatched or missing Google nonce claim', function (): void {
     runInRollback(function (PDO $pdo): void {
         $conn = pdoConnectionAdapter($pdo);
         $qb = pdoQueryBuilderFactory($conn);
@@ -239,6 +240,16 @@ it('rejects callback when provider returns a mismatched nonce claim', function (
         $req = $oidc->beginAuthorization(OidcProvider::Google, 'http://localhost/cb');
 
         expect(fn () => $oidc->completeCallback(OidcProvider::Google, 'code', $req['state'], 'http://localhost/cb'))
+            ->toThrow(AuthenticationException::class);
+
+        $missingNonceProvider = fakeOidcProvider(
+            OidcProvider::Google,
+            new OidcIdentityPayload(OidcProvider::Google, 'g-nonce-null', 'nonce@utomo.test', true, nonce: null),
+        );
+        $oidcMissing = new OidcAuthService($qb, $conn, $auth, $signup, $audit, $session, [$missingNonceProvider]);
+        $req2 = $oidcMissing->beginAuthorization(OidcProvider::Google, 'http://localhost/cb');
+
+        expect(fn () => $oidcMissing->completeCallback(OidcProvider::Google, 'code', $req2['state'], 'http://localhost/cb'))
             ->toThrow(AuthenticationException::class);
     });
 });

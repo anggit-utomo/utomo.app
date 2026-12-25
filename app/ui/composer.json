@@ -7,6 +7,7 @@
         "php": "^8.6.0",
         "app/audit": "*",
         "app/billing": "*",
+        "app/capacity": "*",
         "app/identity": "*",
         "app/lifecycle": "*",
         "app/provisioning": "*",

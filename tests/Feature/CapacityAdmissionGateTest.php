@@ -28,6 +28,7 @@ it('fails closed when admission_paused is true or headroom is unknown or exhaust
             mgmtRamMb: 512,
             headroomReserveMb: 1024,
             perDbRamMb: 128,
+            defaultNodeId: 'node-1',
         );
         expect($pausedGate->snapshot('node-1')['admissible'])->toBeFalse();
         expect($pausedGate->snapshot('node-1')['reason'])->toBe('admission_paused');
@@ -43,6 +44,7 @@ it('fails closed when admission_paused is true or headroom is unknown or exhaust
             mgmtRamMb: 512,
             headroomReserveMb: 1024,
             perDbRamMb: 128,
+            defaultNodeId: 'node-1',
         );
         expect($unknownGate->snapshot('node-1')['reason'])->toBe('headroom_unknown');
         expect(fn () => $unknownGate->assertAdmissible('node-1'))->toThrow(AdmissionDeniedException::class);
@@ -57,6 +59,7 @@ it('fails closed when admission_paused is true or headroom is unknown or exhaust
             mgmtRamMb: 512,
             headroomReserveMb: 1024,
             perDbRamMb: 128,
+            defaultNodeId: 'node-1',
         );
         expect($exhaustedGate->snapshot('node-1')['reason'])->toBe('headroom_exhausted');
         expect(fn () => $exhaustedGate->assertAdmissible('node-1'))->toThrow(AdmissionDeniedException::class);
@@ -71,6 +74,7 @@ it('fails closed when admission_paused is true or headroom is unknown or exhaust
             mgmtRamMb: 512,
             headroomReserveMb: 1024,
             perDbRamMb: 128,
+            defaultNodeId: 'node-1',
         );
         expect($healthyGate->snapshot('node-1')['admissible'])->toBeTrue();
         $healthyGate->assertAdmissible('node-1');
@@ -108,6 +112,7 @@ it('blocks provisioning even for Founding 50 principals when the Admission Gate 
             mgmtRamMb: 512,
             headroomReserveMb: 1024,
             perDbRamMb: 128,
+            defaultNodeId: 'node-1',
         );
 
         $driver = new SharedClusterPgsqlDriver(

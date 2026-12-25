@@ -56,6 +56,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
             ->modify(sprintf('+%d hours', $ttlHours));
 
+        $deniedReason = null;
         $this->transactions->transaction(function () use (
             $actorPrincipalId,
             $tenantId,
@@ -64,15 +65,18 @@ class TenantMembershipService implements TenantMembershipServiceInterface
             $invitationId,
             $tokenHash,
             $expiresAt,
+            &$deniedReason,
         ): void {
             $actorRole = $this->lockAndGetRole($actorPrincipalId, $tenantId);
             if ($role === MembershipRole::Admin && $actorRole !== MembershipRole::Owner) {
-                $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.invitation_denied', 'tenant_invitation', null, 'owner_required');
-                throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
+                $deniedReason = 'owner_required';
+
+                return;
             }
             if (!in_array($actorRole, [MembershipRole::Owner, MembershipRole::Admin], true)) {
-                $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.invitation_denied', 'tenant_invitation', null, 'insufficient_role');
-                throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
+                $deniedReason = 'insufficient_role';
+
+                return;
             }
 
             $this->queryBuilder->create()
@@ -87,6 +91,12 @@ class TenantMembershipService implements TenantMembershipServiceInterface
                     'expires_at' => $expiresAt,
                 ]);
         });
+
+        if ($deniedReason !== null) {
+            $this->recordDenied($tenantId, $actorPrincipalId, $deniedReason);
+
+            throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
+        }
 
         $this->audit->record(
             id: Uuid::v4(),
@@ -418,18 +428,15 @@ class TenantMembershipService implements TenantMembershipServiceInterface
     private function recordDenied(
         string $tenantId,
         string $principalId,
-        string $action,
-        string $targetType,
-        ?string $targetId,
         string $reasonCode,
     ): void {
         $this->audit->record(
             id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $principalId,
-            action: $action,
-            targetType: $targetType,
-            targetId: $targetId,
+            action: 'tenant.invitation_denied',
+            targetType: 'tenant_invitation',
+            targetId: null,
             targetGeneration: null,
             outcome: 'denied',
             metadata: ['reason_code' => $reasonCode],

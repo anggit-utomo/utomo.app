@@ -104,13 +104,17 @@ class OidcAuthService implements OidcAuthServiceInterface
         }
 
         $identity = $driver->exchangeCodeForIdentity($code, $redirectUri, $expectedNonce);
+        if ($provider === OidcProvider::Google && $identity->nonce === null) {
+            throw AuthenticationException::oidcInvalidNonce();
+        }
         if ($identity->nonce !== null && !hash_equals($expectedNonce, $identity->nonce)) {
             throw AuthenticationException::oidcInvalidNonce();
         }
         $normalizedEmail = strtolower(trim($identity->email));
 
-        /** @var array{principal_id: string, tenant_id: string|null, linked: bool, created: bool} $resolved */
-        $resolved = $this->transactions->transaction(function () use ($identity, $normalizedEmail): array {
+        $deniedAudit = null;
+        /** @var array{principal_id: string, tenant_id: string|null, linked: bool, created: bool}|null $resolved */
+        $resolved = $this->transactions->transaction(function () use ($identity, $normalizedEmail, &$deniedAudit): ?array {
             $existingLink = $this->queryBuilder->create()
                 ->table('oidc_identities')
                 ->select('principal_id')
@@ -146,23 +150,14 @@ class OidcAuthService implements OidcAuthServiceInterface
                 // Dual-verified safe account linking: BOTH sides must be verified.
                 if (!$localVerified || !$identity->emailVerified) {
                     if ($tenantId !== null) {
-                        $this->audit->record(
-                            id: Uuid::v4(),
-                            tenantId: $tenantId,
-                            principalId: $principalId,
-                            action: 'auth.oidc_link_denied',
-                            targetType: 'oidc_identity',
-                            targetId: $identity->provider->value,
-                            targetGeneration: null,
-                            outcome: 'denied',
-                            metadata: [
-                                'reason_code' => !$localVerified ? 'local_email_unverified' : 'provider_email_unverified',
-                                'method' => $identity->provider->value,
-                            ],
-                        );
+                        $deniedAudit = [
+                            'tenant_id' => $tenantId,
+                            'principal_id' => $principalId,
+                            'reason_code' => !$localVerified ? 'local_email_unverified' : 'provider_email_unverified',
+                        ];
                     }
 
-                    throw AuthenticationException::oidcUnsafeAccountLink();
+                    return null;
                 }
 
                 $this->queryBuilder->create()
@@ -216,6 +211,27 @@ class OidcAuthService implements OidcAuthServiceInterface
                 'created' => true,
             ];
         });
+
+        if ($resolved === null) {
+            if ($deniedAudit !== null) {
+                $this->audit->record(
+                    id: Uuid::v4(),
+                    tenantId: $deniedAudit['tenant_id'],
+                    principalId: $deniedAudit['principal_id'],
+                    action: 'auth.oidc_link_denied',
+                    targetType: 'oidc_identity',
+                    targetId: $provider->value,
+                    targetGeneration: null,
+                    outcome: 'denied',
+                    metadata: [
+                        'reason_code' => $deniedAudit['reason_code'],
+                        'method' => $provider->value,
+                    ],
+                );
+            }
+
+            throw AuthenticationException::oidcUnsafeAccountLink();
+        }
 
         $sessionId = $this->auth->issueSession($resolved['principal_id']);
 
