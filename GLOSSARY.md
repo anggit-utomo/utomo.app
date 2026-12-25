@@ -20,8 +20,8 @@ _Avoid_: Environment, app, folder
 The party commercially responsible for a **Tenant**'s charges or benefits; distinct from resource ownership and native PostgreSQL authority.
 _Avoid_: Owner, billing user
 
-**Founding 50**:
-The promotional beta cohort granting the first 50 eligible **Tenants** six free Pro months (maximum 300 subscription-months total), with no automatic paid conversion upon expiry.
+**Founding 20** *(formerly Founding 50 in historical archive)*:
+The promotional beta cohort granting the first 20 eligible **Tenants** six free Pro months (maximum 120 subscription-months total), with no automatic paid conversion upon expiry (`ADR 0010`).
 _Avoid_: Unlimited free tier, lifetime beta
 
 ## Database Cloud & Lifecycle
