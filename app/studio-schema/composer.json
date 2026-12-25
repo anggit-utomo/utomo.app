@@ -1,0 +1,20 @@
+{
+    "name": "app/studio-schema",
+    "description": "Database Studio structured DDL with dependency preview and RESTRICT default (H02).",
+    "type": "marko-module",
+    "require": {
+        "marko/core": "*",
+        "app/audit": "*",
+        "app/provisioning": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\StudioSchema\\": "src/"
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}
