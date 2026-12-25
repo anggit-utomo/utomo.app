@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     name: Test, Audit & Build
@@ -96,13 +99,13 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm build
 
       - name: Run database migrations
-        run: printf "n\n" | ./vendor/bin/marko db:migrate || true
+        run: ./vendor/bin/marko db:migrate --no-interaction
 
       - name: Rebuild discovery cache
         run: ./vendor/bin/marko discovery:cache
 
       - name: Run Pest test suite
-        run: ./vendor/bin/pest tests/Feature/ContainerBindingsTest.php tests/Feature/RedisCacheTest.php tests/Feature/CsrfAndSecurityHeadersTest.php tests/Feature/MultiMemberTenancyTest.php tests/Feature/OidcAuthTest.php tests/Feature/CapacityAdmissionGateTest.php tests/Feature/RateLimitingRedisTest.php tests/Feature/BillingFounding50Test.php tests/Feature/DatabaseLifecycleTest.php tests/Feature/IsolationStressAndNegativeTest.php
+        run: ./vendor/bin/pest
 
   deploy:
     name: Deploy to Oracle Control Plane
@@ -125,8 +128,10 @@ jobs:
             PREV_SHA="$(git rev-parse HEAD)"
             echo "$PREV_SHA" > .last_deployed_sha
             git checkout --detach origin/main
-            docker compose -f docker-compose.prod.yml build app
-            docker compose -f docker-compose.prod.yml up -d control_plane_pg redis
-            docker compose -f docker-compose.prod.yml run --rm --no-deps app sh -c 'printf "n\n" | ./vendor/bin/marko db:migrate && ./vendor/bin/marko discovery:cache'
-            docker compose -f docker-compose.prod.yml up -d app caddy
-            docker compose -f docker-compose.prod.yml ps
+            docker compose --env-file .env.production -f docker-compose.prod.yml build app
+            docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait control_plane_pg redis
+            docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps app sh -c './vendor/bin/marko db:migrate --no-interaction && ./vendor/bin/marko discovery:cache'
+            docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait app caddy
+            APP_DOMAIN="$(grep -E '^APP_DOMAIN=' .env.production | cut -d= -f2- | tr -d "'\"")"
+            curl -fsS "https://${APP_DOMAIN}/healthz"
+            docker compose --env-file .env.production -f docker-compose.prod.yml ps

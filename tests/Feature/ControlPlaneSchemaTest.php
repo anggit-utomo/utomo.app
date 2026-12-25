@@ -75,7 +75,7 @@ it('prevents deleting, demoting, or reassigning the last owner of a tenant', fun
     });
 });
 
-it('enforces Founding 50 slot bounds (1..50), membership FK, and uniqueness', function (): void {
+it('enforces Founding 20 slot bounds (1..20), membership FK, and uniqueness', function (): void {
     runInRollback(function (PDO $pdo): void {
         seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
 
@@ -88,7 +88,7 @@ it('enforces Founding 50 slot bounds (1..50), membership FK, and uniqueness', fu
         seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
 
         expect(fn () => $pdo->exec(
-            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-51', 'p-1', 't-1', 51, 'reserved', CURRENT_TIMESTAMP)"
+            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-21', 'p-1', 't-1', 21, 'reserved', CURRENT_TIMESTAMP)"
         ))->toThrow(PDOException::class);
     });
 
@@ -96,11 +96,11 @@ it('enforces Founding 50 slot bounds (1..50), membership FK, and uniqueness', fu
         seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
         seedPrincipalAndTenant($pdo, 'p-2', 'f2@utomo.test', 't-2');
         $pdo->exec(
-            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-1', 'p-1', 't-1', 1, 'reserved', CURRENT_TIMESTAMP)"
+            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-1', 'p-1', 't-1', 19, 'reserved', CURRENT_TIMESTAMP)"
         );
 
         expect(fn () => $pdo->exec(
-            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-dup-p', 'p-1', 't-2', 2, 'reserved', CURRENT_TIMESTAMP)"
+            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-dup-p', 'p-1', 't-2', 20, 'reserved', CURRENT_TIMESTAMP)"
         ))->toThrow(PDOException::class);
     });
 
@@ -108,11 +108,11 @@ it('enforces Founding 50 slot bounds (1..50), membership FK, and uniqueness', fu
         seedPrincipalAndTenant($pdo, 'p-1', 'f1@utomo.test', 't-1');
         seedPrincipalAndTenant($pdo, 'p-2', 'f2@utomo.test', 't-2');
         $pdo->exec(
-            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-1', 'p-1', 't-1', 1, 'reserved', CURRENT_TIMESTAMP)"
+            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-1', 'p-1', 't-1', 19, 'reserved', CURRENT_TIMESTAMP)"
         );
 
         expect(fn () => $pdo->exec(
-            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-dup-s', 'p-2', 't-2', 1, 'reserved', CURRENT_TIMESTAMP)"
+            "INSERT INTO founding50_allocations (id, principal_id, tenant_id, slot_number, status, consented_at) VALUES ('f-dup-s', 'p-2', 't-2', 19, 'reserved', CURRENT_TIMESTAMP)"
         ))->toThrow(PDOException::class);
     });
 });

@@ -81,7 +81,7 @@ enum TruthfulStatusBadge: string
                 'key' => $this->value,
                 'label' => 'Expired (grace)',
                 'tone' => 'warning',
-                'description' => 'Founding 50 free window ended. No automatic paid charges apply.',
+                'description' => 'Founding 20 free window ended. No automatic paid charges apply.',
             ],
         };
     }

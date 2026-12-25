@@ -14,7 +14,7 @@ Target topology (`ADR 0010`): `1×` Oracle Cloud Always Free `VM.Standard.A1.Fle
 4. Verify:
    ```bash
    curl -fsS "https://${APP_DOMAIN}/healthz"
-   docker compose -f docker-compose.prod.yml ps
+   docker compose --env-file .env.production -f docker-compose.prod.yml ps
    ```
 
 ## Rollback Procedure
@@ -22,9 +22,9 @@ Target topology (`ADR 0010`): `1×` Oracle Cloud Always Free `VM.Standard.A1.Fle
    ```bash
    cd /opt/utomo.app
    git checkout --detach "$(cat .last_deployed_sha)"
-   docker compose -f docker-compose.prod.yml build app
-   docker compose -f docker-compose.prod.yml run --rm --no-deps app ./vendor/bin/marko discovery:cache
-   docker compose -f docker-compose.prod.yml up -d app caddy
+   docker compose --env-file .env.production -f docker-compose.prod.yml build app
+   docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps app ./vendor/bin/marko discovery:cache
+   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait app caddy
    ```
 2. If a database migration must be reverted, run `./vendor/bin/marko db:rollback` **only** after verifying no production rows depend on the new schema.
 3. If isolation or headroom is uncertain during rollback, immediately set `CAPACITY_ADMISSION_PAUSED=true` in `.env.production` and restart `app` (`DL-912`).

@@ -1,13 +1,21 @@
 # utomo.app Production Control-Plane Compose (Oracle Always Free 2 OCPU / 12 GB RAM, ADR 0010)
-# All secrets are loaded from .env.production (chmod 600, never committed).
+# Always invoke with: docker compose --env-file .env.production -f docker-compose.prod.yml ...
+# Each service receives ONLY the environment variables it requires (least-privilege secret scope).
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   caddy:
     image: caddy:2-alpine
     container_name: utomo_caddy
     restart: unless-stopped
-    env_file:
-      - .env.production
+    logging: *default-logging
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN}
     ports:
       - "80:80"
       - "443:443"
@@ -31,6 +39,7 @@ services:
       dockerfile: Dockerfile
     container_name: utomo_app
     restart: unless-stopped
+    logging: *default-logging
     env_file:
       - .env.production
     environment:
@@ -42,6 +51,7 @@ services:
       CONTROL_DB_PORT: "5432"
       REDIS_HOST: redis
       REDIS_PORT: "6379"
+    command: ["rr", "serve", "-c", ".rr.yaml", "-o", "http.address=0.0.0.0:8080"]
     expose:
       - "8080"
     depends_on:
@@ -59,8 +69,7 @@ services:
     image: postgres:16-alpine
     container_name: utomo_control_plane_pg
     restart: unless-stopped
-    env_file:
-      - .env.production
+    logging: *default-logging
     environment:
       POSTGRES_DB: ${CONTROL_DB_DATABASE}
       POSTGRES_USER: ${CONTROL_DB_USER}
@@ -77,13 +86,14 @@ services:
     image: redis:7-alpine
     container_name: utomo_redis
     restart: unless-stopped
-    command: ["sh", "-c", "exec redis-server --appendonly yes $${REDIS_PASSWORD:+--requirepass \"$$REDIS_PASSWORD\"}"]
-    env_file:
-      - .env.production
+    logging: *default-logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 10

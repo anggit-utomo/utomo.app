@@ -80,36 +80,61 @@ S3_ACCESS_KEY="$(prompt_secret 'S3_ACCESS_KEY')"
 S3_SECRET_KEY="$(prompt_secret 'S3_SECRET_KEY')"
 
 echo "--- Admission Gate (DL-912) ---"
-CAPACITY_ADMISSION_PAUSED="$(prompt_value 'Start with CAPACITY_ADMISSION_PAUSED' 'true')"
+CAPACITY_ADMISSION_PAUSED="$(prompt_value 'Start with CAPACITY_ADMISSION_PAUSED (true|false)' 'true')"
+if [[ "$CAPACITY_ADMISSION_PAUSED" != "true" && "$CAPACITY_ADMISSION_PAUSED" != "false" ]]; then
+  echo "ERROR: CAPACITY_ADMISSION_PAUSED must be 'true' or 'false'." >&2
+  exit 1
+fi
+
+if [[ ! "$TENANT_ADMIN_DB_PORT" =~ ^[0-9]+$ || "$TENANT_ADMIN_DB_PORT" -lt 1 || "$TENANT_ADMIN_DB_PORT" -gt 65535 ]]; then
+  echo "ERROR: TENANT_ADMIN_DB_PORT must be a valid TCP port (1-65535)." >&2
+  exit 1
+fi
+
+if [[ ! "$MAIL_PORT" =~ ^[0-9]+$ || "$MAIL_PORT" -lt 1 || "$MAIL_PORT" -gt 65535 ]]; then
+  echo "ERROR: MAIL_PORT must be a valid TCP port (1-65535)." >&2
+  exit 1
+fi
+
+if [[ ! "$S3_ENDPOINT" =~ ^https:// ]]; then
+  echo "ERROR: S3_ENDPOINT must start with https:// in production." >&2
+  exit 1
+fi
+
+quote_env() {
+  local val="$1"
+  val="${val//\'/\'\\\'\'}"
+  printf "'%s'" "$val"
+}
 
 umask 077
 cat > "$ENV_FILE" <<EOF
 APP_ENV=production
 APP_DEBUG=false
-APP_DOMAIN=${APP_DOMAIN}
-APP_URL=${APP_URL}
+APP_DOMAIN=$(quote_env "$APP_DOMAIN")
+APP_URL=$(quote_env "$APP_URL")
 LOG_HANDLERS=stream
 
-ENCRYPTION_KEY=${ENCRYPTION_KEY}
-URL_SIGNING_KEY=${URL_SIGNING_KEY}
-BACKUP_ENCRYPTION_KEY=${BACKUP_ENCRYPTION_KEY}
+ENCRYPTION_KEY=$(quote_env "$ENCRYPTION_KEY")
+URL_SIGNING_KEY=$(quote_env "$URL_SIGNING_KEY")
+BACKUP_ENCRYPTION_KEY=$(quote_env "$BACKUP_ENCRYPTION_KEY")
 
 CONTROL_DB_HOST=control_plane_pg
 CONTROL_DB_PORT=5432
-CONTROL_DB_DATABASE=${CONTROL_DB_DATABASE}
-CONTROL_DB_USER=${CONTROL_DB_USER}
-CONTROL_DB_PASSWORD=${CONTROL_DB_PASSWORD}
+CONTROL_DB_DATABASE=$(quote_env "$CONTROL_DB_DATABASE")
+CONTROL_DB_USER=$(quote_env "$CONTROL_DB_USER")
+CONTROL_DB_PASSWORD=$(quote_env "$CONTROL_DB_PASSWORD")
 
-TENANT_ADMIN_DB_HOST=${TENANT_ADMIN_DB_HOST}
+TENANT_ADMIN_DB_HOST=$(quote_env "$TENANT_ADMIN_DB_HOST")
 TENANT_ADMIN_DB_PORT=${TENANT_ADMIN_DB_PORT}
 TENANT_ADMIN_DB_DATABASE=postgres
-TENANT_ADMIN_DB_USER=${TENANT_ADMIN_DB_USER}
-TENANT_ADMIN_DB_PASSWORD=${TENANT_ADMIN_DB_PASSWORD}
+TENANT_ADMIN_DB_USER=$(quote_env "$TENANT_ADMIN_DB_USER")
+TENANT_ADMIN_DB_PASSWORD=$(quote_env "$TENANT_ADMIN_DB_PASSWORD")
 
-STUDIO_AGENT_DB_HOST=${TENANT_ADMIN_DB_HOST}
+STUDIO_AGENT_DB_HOST=$(quote_env "$TENANT_ADMIN_DB_HOST")
 STUDIO_AGENT_DB_PORT=${TENANT_ADMIN_DB_PORT}
-STUDIO_AGENT_DB_USER=${STUDIO_AGENT_DB_USER}
-STUDIO_AGENT_DB_PASSWORD=${STUDIO_AGENT_DB_PASSWORD}
+STUDIO_AGENT_DB_USER=$(quote_env "$STUDIO_AGENT_DB_USER")
+STUDIO_AGENT_DB_PASSWORD=$(quote_env "$STUDIO_AGENT_DB_PASSWORD")
 STUDIO_APPLICATION_NAME=utomo-studio
 
 ACTIVATION_EXCLUDED_ROLES=utomo_tenant_admin,utomo_control_probe,utomo_studio_agent
@@ -117,20 +142,20 @@ ACTIVATION_EXCLUDED_APPS=utomo-control-plane,utomo-health-probe,utomo-studio
 
 REDIS_HOST=redis
 REDIS_PORT=6379
-REDIS_PASSWORD=${REDIS_PASSWORD}
+REDIS_PASSWORD=$(quote_env "$REDIS_PASSWORD")
 REDIS_DATABASE=0
 
-MAIL_HOST=${MAIL_HOST}
+MAIL_HOST=$(quote_env "$MAIL_HOST")
 MAIL_PORT=${MAIL_PORT}
-MAIL_USERNAME=${MAIL_USERNAME}
-MAIL_PASSWORD=${MAIL_PASSWORD}
-MAIL_FROM_ADDRESS=${MAIL_FROM_ADDRESS}
+MAIL_USERNAME=$(quote_env "$MAIL_USERNAME")
+MAIL_PASSWORD=$(quote_env "$MAIL_PASSWORD")
+MAIL_FROM_ADDRESS=$(quote_env "$MAIL_FROM_ADDRESS")
 
-S3_ENDPOINT=${S3_ENDPOINT}
+S3_ENDPOINT=$(quote_env "$S3_ENDPOINT")
 S3_REGION=auto
-S3_BUCKET=${S3_BUCKET}
-S3_ACCESS_KEY=${S3_ACCESS_KEY}
-S3_SECRET_KEY=${S3_SECRET_KEY}
+S3_BUCKET=$(quote_env "$S3_BUCKET")
+S3_ACCESS_KEY=$(quote_env "$S3_ACCESS_KEY")
+S3_SECRET_KEY=$(quote_env "$S3_SECRET_KEY")
 S3_USE_PATH_STYLE=true
 
 CAPACITY_DEFAULT_NODE_ID=node-1
@@ -149,5 +174,6 @@ fi
 
 echo "Next steps:"
 echo "  1. Confirm Cloudflare DNS A record points to this Oracle host."
-echo "  2. Run: docker compose -f docker-compose.prod.yml up -d --build"
-echo "  3. Complete docs/runbooks/evidence-gate.md before setting CAPACITY_ADMISSION_PAUSED=false."
+echo "  2. Run: docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build --wait"
+echo "  3. Verify: docker compose --env-file .env.production -f docker-compose.prod.yml ps"
+echo "  4. Complete docs/runbooks/evidence-gate.md before setting CAPACITY_ADMISSION_PAUSED=false."

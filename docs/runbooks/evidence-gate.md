@@ -10,7 +10,7 @@ Complete and record **real production evidence** for every gate below **before**
 
 ## Live Control-Plane & Data-Plane Verification
 1. **Health & Security Headers:**
-   - `curl -sI "https://${APP_DOMAIN}/healthz"` returns HTTP `200` with `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Content-Security-Policy` (without `unsafe-eval`).
+   - `curl -sI "https://${APP_DOMAIN}/healthz"` returns HTTP `200` with `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and `Content-Security-Policy` (without `unsafe-eval`).
 2. **CSRF Protection:**
    - `POST /databases` without `X-CSRF-Token` returns HTTP `419`.
 3. **Redis Rate Limiting:**
@@ -25,7 +25,9 @@ Complete and record **real production evidence** for every gate below **before**
    - Keep an active external `psql` session open, call credential revoke / database suspend, confirm the session is terminated immediately and `0` sessions survive (`pg_stat_activity`).
 8. **Admission Pause Gate (`DL-912`):**
    - Confirm `CAPACITY_ADMISSION_PAUSED=true` rejects `POST /databases` cleanly with HTTP `503` even for a Founding 20 slot holder.
-9. **Backup / Restore Drill Dependency:**
+9. **Alternating-Tenant Isolation Stress Check (`I02`):**
+   - Confirm `IsolationStressAndNegativeTest` passes across 24 alternating calls on real PostgreSQL 16 with zero leaked state (`current_user`, `search_path`, temp tables, `statement_timeout`).
+10. **Backup / Restore Drill Dependency:**
    - *Note:* Live `pg_dump` / `pg_restore` CLI runner & Cloudflare R2 isolated restore drill are deferred to **Phase 6** (`.scratch/phase-6-horizontal-scaling-and-deferred-ops/spec.md`). Complete that drill before relaxing recovery expectations beyond manual `pg_dump` backups.
 
 ## Sign-Off

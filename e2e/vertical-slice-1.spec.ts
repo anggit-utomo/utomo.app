@@ -36,12 +36,12 @@ test('vertical slice 1: register, verify email, login, claim Founding 50, provis
   await expect(githubBtn).toContainText('Coming Soon')
   await expect(googleBtn).toContainText('Coming Soon')
 
-  // 3. Sign in & claim Founding 50 slot
+  // 3. Sign in & claim Founding 20 slot
   await page.getByLabel('Email address').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Continue with Email' }).click()
 
-  await expect(page.getByText('Founding 50')).toBeVisible()
+  await expect(page.getByText('Founding 20')).toBeVisible()
 
   // 4. Provision DB & verify one-time password modal scrubs on dismiss/reload
   await page.getByLabel('Logical name').fill('e2e-db')

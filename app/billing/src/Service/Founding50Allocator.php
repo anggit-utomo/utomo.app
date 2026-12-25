@@ -19,7 +19,7 @@ class Founding50Allocator implements Founding50AllocatorInterface
 {
     private const int MAX_SLOTS = 20;
 
-    // Advisory lock key namespace: 50000 (billing) + 50 (Founding 50 slot allocation).
+    // Advisory lock key namespace: 50000 (billing) + 50 (Founding 20 slot allocation).
     private const int ADVISORY_LOCK_KEY = 50050;
 
     private const string READY_STATUS = 'ready';
