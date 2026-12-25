@@ -107,7 +107,9 @@ const pollUntilReady = (resourceId: string, generation: number, name: string): v
           emit('created', { status: 'ready', logicalName: name, id: resourceId })
           return
         }
-        toast.success(`${name} is ready.`)
+        toast.warning(`${name} is ready.`, {
+          description: 'Open the Connect tab to generate your password.',
+        })
         logicalName.value = ''
         emit('created', { status: 'ready', logicalName: name, id: resourceId })
         emit('update:open', false)
@@ -243,9 +245,9 @@ const submit = async (): Promise<void> => {
             >
               Cancel
             </Button>
-            <Button type="submit" :disabled="isBusy() || !logicalName.trim()">
-              <Spinner v-if="isBusy()" data-icon="inline-start" />
-              <span>{{ isBusy() ? (statusLabel || 'Creating…') : 'Create database' }}</span>
+            <Button v-if="!polling" type="submit" :disabled="submitting || !logicalName.trim()">
+              <Spinner v-if="submitting" data-icon="inline-start" />
+              <span>{{ submitting ? 'Submitting…' : 'Create database' }}</span>
             </Button>
           </div>
         </form>

@@ -139,6 +139,8 @@ const sqlResult = ref<{
 
 // Insights (H05)
 const insights = ref<InsightsPayload | null>(null)
+const insightsLoading = ref(false)
+const insightsError = ref<string | null>(null)
 
 const planLabel = computed(() => formatPlanLabel(props.limits.plan))
 const baseUrl = `/databases/${props.database.id}/studio`
@@ -298,13 +300,23 @@ const runSql = async (): Promise<void> => {
 
 const loadInsights = async (): Promise<void> => {
   error.value = null
-  const res = await fetch(`${baseUrl}/insights`, { headers: { Accept: 'application/json' } })
-  const data = (await res.json()) as InsightsPayload & { error?: string }
-  if (!res.ok) {
-    error.value = data.error ?? 'Unable to load insights.'
-    return
+  insightsError.value = null
+  insightsLoading.value = true
+  try {
+    const res = await fetch(`${baseUrl}/insights`, { headers: { Accept: 'application/json' } })
+    const data = (await res.json()) as InsightsPayload & { error?: string }
+    if (!res.ok) {
+      insightsError.value = data.error ?? 'Metrics temporarily unavailable — retry in a moment.'
+      error.value = insightsError.value
+      return
+    }
+    insights.value = data
+  } catch {
+    insightsError.value = 'Network error while loading metrics — retry in a moment.'
+    error.value = insightsError.value
+  } finally {
+    insightsLoading.value = false
   }
-  insights.value = data
 }
 
 const onTabChange = async (value: string | number): Promise<void> => {
@@ -641,67 +653,77 @@ onMounted(() => {
 
       <!-- H05: Insights -->
       <TabsContent value="insights" class="flex flex-col gap-6">
+        <Alert v-if="insightsError" variant="destructive" class="flex flex-wrap items-center justify-between gap-3">
+          <AlertDescription class="flex-1">{{ insightsError }}</AlertDescription>
+          <Button variant="outline" size="sm" class="shrink-0" :disabled="insightsLoading" @click="loadInsights">
+            <Spinner v-if="insightsLoading" data-icon="inline-start" />
+            <span>{{ insightsLoading ? 'Retrying…' : 'Retry' }}</span>
+          </Button>
+        </Alert>
+
         <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader>
               <CardDescription>Database size</CardDescription>
-              <CardTitle class="text-2xl tabular-nums">
-                {{ insights ? formatMetric(insights.database_size_bytes) : 'Loading…' }}
+              <CardTitle class="text-xl tabular-nums">
+                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.database_size_bytes) : 'Unavailable' }}
               </CardTitle>
+              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
               <CardDescription>Active connections</CardDescription>
-              <CardTitle class="text-2xl tabular-nums">
-                {{ insights ? formatMetric(insights.active_connections) : 'Loading…' }}
+              <CardTitle class="text-xl tabular-nums">
+                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.active_connections) : 'Unavailable' }}
               </CardTitle>
+              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
               <CardDescription>Backup status</CardDescription>
-              <CardTitle class="text-2xl tabular-nums">
-                {{ insights ? formatMetric(insights.backup_status) : 'Loading…' }}
+              <CardTitle class="text-xl tabular-nums">
+                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.backup_status) : 'Unavailable' }}
               </CardTitle>
+              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
               <CardDescription>Replication lag</CardDescription>
-              <CardTitle class="text-2xl tabular-nums">
-                {{ insights ? formatMetric(insights.replication_lag) : 'Loading…' }}
+              <CardTitle class="text-xl tabular-nums">
+                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.replication_lag) : 'Unavailable' }}
               </CardTitle>
+              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
             </CardHeader>
           </Card>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle class="text-base">Active sessions (scoped)</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Application</TableHead>
-                  <TableHead>State</TableHead>
-                  <TableHead>Started</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="(sess, idx) in (insights?.sessions ?? [])" :key="idx">
-                  <TableCell class="font-mono text-xs">{{ sess.application_name || '—' }}</TableCell>
-                  <TableCell>{{ sess.state }}</TableCell>
-                  <TableCell class="tabular-nums text-muted-foreground">{{ sess.backend_start ?? '—' }}</TableCell>
-                </TableRow>
-                <TableRow v-if="!insights || insights.sessions.length === 0">
-                  <TableCell colspan="3" class="text-muted-foreground">No other active sessions.</TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+        <section class="flex flex-col gap-3">
+          <h2 class="text-base text-foreground">Active sessions (scoped)</h2>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Application</TableHead>
+                <TableHead>State</TableHead>
+                <TableHead>Started</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="(sess, idx) in (insights?.sessions ?? [])" :key="idx">
+                <TableCell class="font-mono text-xs">{{ sess.application_name || '—' }}</TableCell>
+                <TableCell>{{ sess.state }}</TableCell>
+                <TableCell class="tabular-nums text-muted-foreground">{{ sess.backend_start ?? '—' }}</TableCell>
+              </TableRow>
+              <TableRow v-if="!insights || insights.sessions.length === 0">
+                <TableCell colspan="3" class="py-6 text-center text-muted-foreground">
+                  {{ insightsError ? 'Sessions could not be loaded.' : 'No other active sessions.' }}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </section>
       </TabsContent>
     </Tabs>
   </AppLayout>

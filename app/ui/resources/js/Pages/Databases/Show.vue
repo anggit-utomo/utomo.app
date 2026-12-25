@@ -329,13 +329,18 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
             </CardContent>
           </Card>
 
-          <p class="text-xs text-muted-foreground">
-            {{
-              props.database.activated
-                ? `First app connection observed ${formatFullTimestamp(props.database.activated_at)}.`
-                : 'Waiting for your first app connection. Activity inside Database Studio does not count as an app connection.'
-            }}
-          </p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <p class="text-xs text-muted-foreground">
+              {{
+                props.database.activated
+                  ? `First app connection observed ${formatFullTimestamp(props.database.activated_at)}.`
+                  : 'Waiting for your first app connection. Activity inside Database Studio does not count as an app connection.'
+              }}
+            </p>
+            <Button variant="ghost" size="sm" @click="router.reload({ only: ['database'] })">
+              Check status
+            </Button>
+          </div>
         </TabsContent>
 
         <!-- SETTINGS TAB -->
