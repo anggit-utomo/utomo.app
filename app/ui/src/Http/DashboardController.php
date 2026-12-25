@@ -7,6 +7,7 @@ namespace App\Ui\Http;
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Billing\Contract\Founding50AllocatorInterface;
 use App\Billing\Exception\Founding50Exception;
+use App\Capacity\Contract\AdmissionGateInterface;
 use App\Capacity\Exception\AdmissionDeniedException;
 use App\Identity\Contract\AuthServiceInterface;
 use App\Provisioning\Contract\CredentialLifecycleServiceInterface;
@@ -40,6 +41,7 @@ class DashboardController
         private readonly ProvisioningCoordinatorInterface $provisioning,
         private readonly CredentialLifecycleServiceInterface $credentials,
         private readonly AuditLoggerInterface $audit,
+        private readonly AdmissionGateInterface $admissionGate,
         private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly UiViewModelBuilderInterface $viewModels,
         private readonly ConfigRepositoryInterface $config,
@@ -191,12 +193,7 @@ class DashboardController
 
     private function isAdmissionPaused(): bool
     {
-        $state = $this->queryBuilder->create()
-            ->table('node_capacity_state')
-            ->select('admission_paused')
-            ->first();
-
-        return (bool) ($state['admission_paused'] ?? false);
+        return $this->admissionGate->snapshot()['admission_paused'];
     }
 
     #[Post('/founding50/claim', name: 'founding50.claim')]
