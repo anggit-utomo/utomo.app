@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use App\Audit\Contract\AuditLoggerInterface;
 use App\Provisioning\Contract\StudioConnectionManagerInterface;
 use App\Provisioning\Driver\SharedClusterPgsqlDriver;
 use App\StudioExplorer\Exception\StudioExplorerException;
 use App\StudioExplorer\Service\PgsqlSchemaExplorer;
+use Marko\Core\Exceptions\UnsupportedFeatureException;
 
 /**
  * @param Closure(PDO $pdo): void $callback
@@ -74,7 +76,28 @@ it('lists user schemas, objects, and table metadata while blocking system schema
             }
         };
 
-        $explorer = new PgsqlSchemaExplorer($manager);
+        $recorded = [];
+        $audit = new class($recorded) implements AuditLoggerInterface {
+            /** @param array<int, array<string, mixed>> $recorded */
+            public function __construct(private array &$recorded) {}
+
+            public function record(string $id, string $tenantId, ?string $principalId, string $action, string $targetType, ?string $targetId, ?int $targetGeneration, string $outcome, array $metadata = []): void
+            {
+                $this->recorded[] = compact('action', 'outcome', 'metadata');
+            }
+
+            public function listForTenant(string $tenantId, string $actorPrincipalId, int $limit = 50): array
+            {
+                throw UnsupportedFeatureException::forDriver('listForTenant', 'studio-explorer-test', 'Not used.');
+            }
+
+            public function assertAllowlistedMetadata(array $metadata): array
+            {
+                return $metadata;
+            }
+        };
+
+        $explorer = new PgsqlSchemaExplorer($manager, $audit);
 
         expect($explorer->listSchemas('t1', 'p1', 'r1', 1))->toBe(['public']);
 
@@ -95,5 +118,9 @@ it('lists user schemas, objects, and table metadata while blocking system schema
             ->toThrow(StudioExplorerException::class);
         expect(fn () => $explorer->describeTable('t1', 'p1', 'r1', 1, 'information_schema', 'tables'))
             ->toThrow(StudioExplorerException::class);
+
+        expect($recorded)->toHaveCount(2)
+            ->and($recorded[0]['outcome'])->toBe('denied')
+            ->and($recorded[1]['outcome'])->toBe('denied');
     });
 });

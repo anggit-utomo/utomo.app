@@ -13,6 +13,7 @@ use App\StudioData\Contract\DataBrowserInterface;
 use App\StudioData\Exception\StudioDataException;
 use InvalidArgumentException;
 use PDO;
+use Throwable;
 
 class PgsqlDataBrowser implements DataBrowserInterface
 {
@@ -103,16 +104,21 @@ class PgsqlDataBrowser implements DataBrowserInterface
         string $table,
         array $values,
     ): array {
-        $this->assertAllowedSchema($schema);
-        $this->assertValidIdentifier($table);
+        try {
+            $this->assertAllowedSchema($schema);
+            $this->assertValidIdentifier($table);
 
-        if ($values === []) {
-            throw StudioDataException::emptyPayload();
-        }
+            if ($values === []) {
+                throw StudioDataException::emptyPayload();
+            }
 
-        $cols = array_keys($values);
-        foreach ($cols as $col) {
-            $this->assertValidIdentifier((string) $col);
+            $cols = array_keys($values);
+            foreach ($cols as $col) {
+                $this->assertValidIdentifier((string) $col);
+            }
+        } catch (StudioDataException $exception) {
+            $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.insert', 0, 'denied');
+            throw $exception;
         }
 
         /** @var int $affected */
@@ -136,7 +142,7 @@ class PgsqlDataBrowser implements DataBrowserInterface
                     return $stmt->rowCount();
                 },
             );
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.insert', 0, 'failed');
             throw $exception;
         }
@@ -201,7 +207,7 @@ class PgsqlDataBrowser implements DataBrowserInterface
                     return $stmt->rowCount();
                 },
             );
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.update', 0, 'failed');
             throw $exception;
         }
@@ -245,7 +251,7 @@ class PgsqlDataBrowser implements DataBrowserInterface
                     return $stmt->rowCount();
                 },
             );
-        } catch (\Throwable $exception) {
+        } catch (Throwable $exception) {
             $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.delete', 0, 'failed');
             throw $exception;
         }

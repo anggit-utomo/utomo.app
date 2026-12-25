@@ -12,6 +12,7 @@ use App\StudioSchema\Contract\SchemaManagerInterface;
 use App\StudioSchema\Exception\StudioSchemaException;
 use InvalidArgumentException;
 use PDO;
+use Throwable;
 
 class PgsqlSchemaManager implements SchemaManagerInterface
 {
@@ -90,25 +91,29 @@ class PgsqlSchemaManager implements SchemaManagerInterface
                     $pdo->exec($sql);
                 },
             );
-        } catch (\Throwable $exception) {
-            $this->auditLogger->record(
-                id: Uuid::v4(),
-                tenantId: $tenantId,
-                principalId: $principalId,
-                action: 'studio.schema.drop_table',
-                targetType: 'database_resource',
-                targetId: $databaseResourceId,
-                targetGeneration: $generation,
-                outcome: 'failed',
-                metadata: [
-                    'resource_id' => $databaseResourceId,
-                    'generation' => $generation,
-                    'mode' => $mode,
-                ],
-            );
+        } catch (Throwable $exception) {
+            $this->recordDropAudit($tenantId, $principalId, $databaseResourceId, $generation, $mode, 'failed');
             throw $exception;
         }
 
+        $this->recordDropAudit($tenantId, $principalId, $databaseResourceId, $generation, $mode, 'succeeded');
+
+        return [
+            'schema' => $schema,
+            'table' => $table,
+            'mode' => $mode,
+            'dropped' => true,
+        ];
+    }
+
+    private function recordDropAudit(
+        string $tenantId,
+        string $principalId,
+        string $databaseResourceId,
+        int $generation,
+        string $mode,
+        string $outcome,
+    ): void {
         $this->auditLogger->record(
             id: Uuid::v4(),
             tenantId: $tenantId,
@@ -117,20 +122,13 @@ class PgsqlSchemaManager implements SchemaManagerInterface
             targetType: 'database_resource',
             targetId: $databaseResourceId,
             targetGeneration: $generation,
-            outcome: 'succeeded',
+            outcome: $outcome,
             metadata: [
                 'resource_id' => $databaseResourceId,
                 'generation' => $generation,
                 'mode' => $mode,
             ],
         );
-
-        return [
-            'schema' => $schema,
-            'table' => $table,
-            'mode' => $mode,
-            'dropped' => true,
-        ];
     }
 
     /**

@@ -19,6 +19,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-warning-bg: var(--vega-warning-bg);
+  --color-warning-fg: var(--vega-warning-fg);
 }
 
 /*

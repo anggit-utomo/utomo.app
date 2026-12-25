@@ -261,6 +261,11 @@ class StudioController
         if ($ctx === null || isset($ctx['error'])) {
             return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
         }
+        if ($ctx['status'] !== DatabaseResourceStatus::Ready->value) {
+            return Response::json([
+                'error' => sprintf('Database Studio is unavailable while resource status is "%s".', $ctx['status']),
+            ], 409);
+        }
 
         try {
             return Response::json($operation($ctx));

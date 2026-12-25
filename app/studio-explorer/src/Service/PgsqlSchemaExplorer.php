@@ -18,7 +18,7 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
 {
     public function __construct(
         private readonly StudioConnectionManagerInterface $connectionManager,
-        private readonly ?AuditLoggerInterface $auditLogger = null,
+        private readonly AuditLoggerInterface $auditLogger,
     ) {}
 
     public function listSchemas(
@@ -28,26 +28,31 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         int $generation,
     ): array {
         /** @var list<string> $schemas */
-        $schemas = $this->connectionManager->withTenantConnection(
-            $tenantId,
-            $principalId,
-            $databaseResourceId,
-            $generation,
-            static function (PDO $pdo): array {
-                $stmt = $pdo->query(
-                    "SELECT nspname FROM pg_namespace "
-                    . "WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') "
-                    . "AND nspname NOT LIKE 'pg_temp_%' "
-                    . "AND nspname NOT LIKE 'pg_toast_temp_%' "
-                    . "ORDER BY nspname ASC",
-                );
+        try {
+            $schemas = $this->connectionManager->withTenantConnection(
+                $tenantId,
+                $principalId,
+                $databaseResourceId,
+                $generation,
+                static function (PDO $pdo): array {
+                    $stmt = $pdo->query(
+                        "SELECT nspname FROM pg_namespace "
+                        . "WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') "
+                        . "AND nspname NOT LIKE 'pg_temp_%' "
+                        . "AND nspname NOT LIKE 'pg_toast_temp_%' "
+                        . "ORDER BY nspname ASC",
+                    );
 
-                return array_values(array_map(
-                    static fn (mixed $name): string => (string) $name,
-                    $stmt->fetchAll(PDO::FETCH_COLUMN),
-                ));
-            },
-        );
+                    return array_values(array_map(
+                        static fn (mixed $name): string => (string) $name,
+                        $stmt->fetchAll(PDO::FETCH_COLUMN),
+                    ));
+                },
+            );
+        } catch (Throwable $exception) {
+            $this->recordAudit($tenantId, $principalId, $databaseResourceId, $generation, 'studio.explorer.list_schemas', 'failed');
+            throw $exception;
+        }
 
         return $schemas;
     }
@@ -69,40 +74,40 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         /** @var list<array{name: string, type: string}> $objects */
         try {
             $objects = $this->connectionManager->withTenantConnection(
-            $tenantId,
-            $principalId,
-            $databaseResourceId,
-            $generation,
-            static function (PDO $pdo) use ($schema): array {
-                $stmt = $pdo->prepare(
-                    "SELECT c.relname AS name, "
-                    . "CASE c.relkind "
-                    . "  WHEN 'r' THEN 'table' "
-                    . "  WHEN 'p' THEN 'partitioned_table' "
-                    . "  WHEN 'v' THEN 'view' "
-                    . "  WHEN 'm' THEN 'materialized_view' "
-                    . "  ELSE 'other' "
-                    . "END AS type "
-                    . "FROM pg_class c "
-                    . "JOIN pg_namespace n ON n.oid = c.relnamespace "
-                    . "WHERE n.nspname = :schema "
-                    . "AND c.relkind IN ('r', 'p', 'v', 'm') "
-                    . "ORDER BY c.relname ASC",
-                );
-                $stmt->execute(['schema' => $schema]);
+                $tenantId,
+                $principalId,
+                $databaseResourceId,
+                $generation,
+                static function (PDO $pdo) use ($schema): array {
+                    $stmt = $pdo->prepare(
+                        "SELECT c.relname AS name, "
+                        . "CASE c.relkind "
+                        . "  WHEN 'r' THEN 'table' "
+                        . "  WHEN 'p' THEN 'partitioned_table' "
+                        . "  WHEN 'v' THEN 'view' "
+                        . "  WHEN 'm' THEN 'materialized_view' "
+                        . "  ELSE 'other' "
+                        . "END AS type "
+                        . "FROM pg_class c "
+                        . "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        . "WHERE n.nspname = :schema "
+                        . "AND c.relkind IN ('r', 'p', 'v', 'm') "
+                        . "ORDER BY c.relname ASC",
+                    );
+                    $stmt->execute(['schema' => $schema]);
 
-                /** @var list<array{name: string, type: string}> $rows */
-                $rows = array_map(
-                    static fn (array $row): array => [
-                        'name' => (string) $row['name'],
-                        'type' => (string) $row['type'],
-                    ],
-                    $stmt->fetchAll(PDO::FETCH_ASSOC),
-                );
+                    /** @var list<array{name: string, type: string}> $rows */
+                    $rows = array_map(
+                        static fn (array $row): array => [
+                            'name' => (string) $row['name'],
+                            'type' => (string) $row['type'],
+                        ],
+                        $stmt->fetchAll(PDO::FETCH_ASSOC),
+                    );
 
-                return $rows;
-            },
-        );
+                    return $rows;
+                },
+            );
         } catch (Throwable $exception) {
             $this->recordAudit($tenantId, $principalId, $databaseResourceId, $generation, 'studio.explorer.list_objects', 'failed');
             throw $exception;
@@ -128,7 +133,8 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         }
 
         /** @var array{schema: string, table: string, columns: list<array{name: string, data_type: string, nullable: bool, default: ?string, is_primary_key: bool}>, indexes: list<array{name: string, is_unique: bool, is_primary: bool, columns: list<string>}>, constraints: list<array{name: string, type: string, definition: string}>} $result */
-        $result = $this->connectionManager->withTenantConnection(
+        try {
+            $result = $this->connectionManager->withTenantConnection(
             $tenantId,
             $principalId,
             $databaseResourceId,
@@ -229,6 +235,10 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
                 ];
             },
         );
+        } catch (Throwable $exception) {
+            $this->recordAudit($tenantId, $principalId, $databaseResourceId, $generation, 'studio.explorer.describe_table', 'failed');
+            throw $exception;
+        }
 
         return $result;
     }
@@ -261,10 +271,6 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         string $action,
         string $outcome,
     ): void {
-        if ($this->auditLogger === null) {
-            return;
-        }
-
         $this->auditLogger->record(
             id: Uuid::v4(),
             tenantId: $tenantId,
