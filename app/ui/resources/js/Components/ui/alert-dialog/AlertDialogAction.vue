@@ -16,7 +16,14 @@ const delegatedProps = reactiveOmit(props, "class", "variant")
 </script>
 
 <template>
-  <AlertDialogAction v-bind="delegatedProps" :class="cn(buttonVariants({ variant: props.variant }), props.class)">
+  <AlertDialogAction
+    v-bind="delegatedProps"
+    :class="cn(
+      buttonVariants({ variant: props.variant }),
+      props.variant === 'destructive' && 'bg-destructive text-white shadow-primary hover:bg-destructive/90 dark:bg-destructive/80',
+      props.class,
+    )"
+  >
     <slot />
   </AlertDialogAction>
 </template>
