@@ -13,6 +13,8 @@ use App\Ui\Http\Middleware\CsrfMiddleware;
 use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use Marko\Config\ConfigRepositoryInterface;
 use Marko\Inertia\Inertia;
+use Marko\RateLimiter\Attributes\RateLimit;
+use Marko\RateLimiter\Middleware\RateLimitMiddleware;
 use Marko\Routing\Attributes\FromBody;
 use Marko\Routing\Attributes\FromQuery;
 use Marko\Routing\Attributes\Get;
@@ -23,7 +25,7 @@ use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
-#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class AuthController
 {
     public const string SESSION_KEY = 'auth_session_id';
@@ -46,6 +48,7 @@ class AuthController
     }
 
     #[Post('/login', name: 'login.store')]
+    #[RateLimit(maxAttempts: 10, decaySeconds: 60, name: 'auth.login')]
     public function login(
         #[FromBody] string $email,
         #[FromBody] string $password,
@@ -66,6 +69,7 @@ class AuthController
     }
 
     #[Post('/register', name: 'register.store')]
+    #[RateLimit(maxAttempts: 5, decaySeconds: 60, name: 'auth.register')]
     public function register(
         #[FromBody] string $email,
         #[FromBody] string $password,

@@ -17,6 +17,8 @@ use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use DateTimeImmutable;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
+use Marko\RateLimiter\Attributes\RateLimit;
+use Marko\RateLimiter\Middleware\RateLimitMiddleware;
 use Marko\Routing\Attributes\FromBody;
 use Marko\Routing\Attributes\Get;
 use Marko\Routing\Attributes\Middleware;
@@ -26,7 +28,7 @@ use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
-#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class DashboardController
 {
     public function __construct(
@@ -101,6 +103,7 @@ class DashboardController
     }
 
     #[Post('/databases', name: 'databases.store')]
+    #[RateLimit(maxAttempts: 5, decaySeconds: 60, name: 'database.provision')]
     public function provisionDatabase(
         Request $request,
         #[FromBody] string $logicalName,

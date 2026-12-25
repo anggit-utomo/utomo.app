@@ -19,6 +19,8 @@ use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use Marko\Core\Exceptions\MarkoException;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
+use Marko\RateLimiter\Attributes\RateLimit;
+use Marko\RateLimiter\Middleware\RateLimitMiddleware;
 use Marko\Routing\Attributes\FromBody;
 use Marko\Routing\Attributes\FromQuery;
 use Marko\Routing\Attributes\Get;
@@ -29,7 +31,7 @@ use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
-#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class StudioController
 {
     public function __construct(
@@ -230,6 +232,7 @@ class StudioController
     }
 
     #[Post('/databases/{id}/studio/sql/execute', name: 'studio.sql.execute')]
+    #[RateLimit(maxAttempts: 30, decaySeconds: 60, name: 'studio.sql.execute')]
     public function executeSql(
         string $id,
         #[FromBody] string $sql,
