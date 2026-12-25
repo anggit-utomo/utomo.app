@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Provisioning\Service;
 
+use App\Billing\Enum\AllocationStatus;
 use App\Provisioning\Contract\StudioLimitsResolverInterface;
 use App\Provisioning\ValueObject\StudioLimits;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
@@ -17,21 +18,9 @@ class StudioLimitsResolver implements StudioLimitsResolverInterface
      */
     public function __construct(
         private readonly QueryBuilderFactoryInterface $queryBuilder,
-        private readonly array $freeLimits = [
-            'statement_timeout_ms' => 5000,
-            'max_rows' => 100,
-            'replication_insights' => false,
-        ],
-        private readonly array $founding50Limits = [
-            'statement_timeout_ms' => 15000,
-            'max_rows' => 1000,
-            'replication_insights' => true,
-        ],
-        private readonly array $proLimits = [
-            'statement_timeout_ms' => 15000,
-            'max_rows' => 1000,
-            'replication_insights' => true,
-        ],
+        private readonly array $freeLimits,
+        private readonly array $founding50Limits,
+        private readonly array $proLimits,
     ) {}
 
     public function resolveForTenant(string $tenantId, bool $hasActiveProSubscription = false): StudioLimits
@@ -49,7 +38,7 @@ class StudioLimitsResolver implements StudioLimitsResolverInterface
             ->table('founding50_allocations')
             ->select('status')
             ->where('tenant_id', '=', $tenantId)
-            ->where('status', '=', 'active')
+            ->where('status', '=', AllocationStatus::Active)
             ->first();
 
         if ($allocation !== null) {

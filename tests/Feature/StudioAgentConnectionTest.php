@@ -42,7 +42,14 @@ it('resolves free and founding_50 Studio limits truthfully (DL-381 Free replica 
     runInRollback(function (PDO $pdo): void {
         $conn = pdoConnectionAdapter($pdo);
         $qb = pdoQueryBuilderFactory($conn);
-        $resolver = new StudioLimitsResolver($qb);
+        /** @var array{limits: array{free: array{statement_timeout_ms: int, max_rows: int, replication_insights: bool}, founding_50: array{statement_timeout_ms: int, max_rows: int, replication_insights: bool}, pro: array{statement_timeout_ms: int, max_rows: int, replication_insights: bool}}} $studioCfg */
+        $studioCfg = require dirname(__DIR__, 2) . '/config/studio.php';
+        $resolver = new StudioLimitsResolver(
+            $qb,
+            $studioCfg['limits']['free'],
+            $studioCfg['limits']['founding_50'],
+            $studioCfg['limits']['pro'],
+        );
 
         $freeTenantId = studioTestUuidV4();
         $foundingTenantId = studioTestUuidV4();

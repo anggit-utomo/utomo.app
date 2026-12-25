@@ -201,16 +201,11 @@ class StudioController
     public function executeSql(
         string $id,
         #[FromBody] string $sql,
-        #[FromBody] string $mode = 'read_only',
+        #[FromBody] SqlExecutionMode $mode = SqlExecutionMode::ReadOnly,
     ): Response {
         $ctx = $this->resolveContext($id);
         if ($ctx === null || isset($ctx['error'])) {
             return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        $executionMode = SqlExecutionMode::tryFrom($mode);
-        if ($executionMode === null) {
-            return Response::json(['error' => sprintf('Invalid SQL execution mode "%s". Allowed values: read_only, read_write.', $mode)], 422);
         }
 
         try {
@@ -221,7 +216,7 @@ class StudioController
                     $ctx['resource_id'],
                     $ctx['generation'],
                     $sql,
-                    $executionMode,
+                    $mode,
                 ),
             );
         } catch (MarkoException $exception) {

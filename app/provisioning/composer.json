@@ -6,6 +6,7 @@
     "require": {
         "php": "^8.6.0",
         "app/audit": "*",
+        "app/billing": "*",
         "marko/core": "*",
         "marko/config": "*",
         "marko/database": "*",
