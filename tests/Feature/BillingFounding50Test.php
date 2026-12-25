@@ -58,9 +58,10 @@ it('claims slot 1 as reserved with null benefit dates and rejects duplicate clai
         $user = $signup->signup('founder1@utomo.test', 'very-strong-pass-123', 'Founder Personal');
         $auth->markEmailVerified($user['principal_id'], new DateTimeImmutable());
 
+        $baseSlot = (int) ($qb->create()->table('founding50_allocations')->max('slot_number') ?? 0);
         $claim = $allocator->claim(billingUuidV4(), $user['principal_id'], $user['tenant_id'], new DateTimeImmutable());
 
-        expect($claim['slot_number'])->toBe(1);
+        expect($claim['slot_number'])->toBe($baseSlot + 1);
         expect($claim['status'])->toBe(AllocationStatus::Reserved->value);
         expect($claim['benefit_started_at'])->toBeNull();
         expect($claim['benefit_expires_at'])->toBeNull();
@@ -92,7 +93,7 @@ it('claims slot 1 as reserved with null benefit dates and rejects duplicate clai
     });
 });
 
-it('rejects claim #51 cleanly after 50 verified principals claim slots', function (): void {
+it('rejects claim #21 cleanly after 20 verified principals claim slots', function (): void {
     runInRollback(function (PDO $pdo): void {
         $conn = pdoConnectionAdapter($pdo);
         $qb = pdoQueryBuilderFactory($conn);
@@ -102,18 +103,20 @@ it('rejects claim #51 cleanly after 50 verified principals claim slots', functio
         $signup = new SignupService($auth, $tenancy, $audit, $conn);
         $allocator = new Founding50Allocator($qb, $conn, $tenancy, $audit);
 
-        for ($i = 1; $i <= 50; $i++) {
+        $baseSlot = (int) ($qb->create()->table('founding50_allocations')->max('slot_number') ?? 0);
+        $remaining = 20 - $baseSlot;
+        for ($i = 1; $i <= $remaining; $i++) {
             $user = $signup->signup("founder{$i}@utomo.test", 'very-strong-pass-123', "Founder {$i}");
             $auth->markEmailVerified($user['principal_id'], new DateTimeImmutable());
             $claim = $allocator->claim(billingUuidV4(), $user['principal_id'], $user['tenant_id'], new DateTimeImmutable());
-            expect($claim['slot_number'])->toBe($i);
+            expect($claim['slot_number'])->toBe($baseSlot + $i);
         }
 
-        $user51 = $signup->signup('founder51@utomo.test', 'very-strong-pass-123', 'Founder 51');
-        $auth->markEmailVerified($user51['principal_id'], new DateTimeImmutable());
+        $user21 = $signup->signup('founder21@utomo.test', 'very-strong-pass-123', 'Founder 21');
+        $auth->markEmailVerified($user21['principal_id'], new DateTimeImmutable());
 
-        expect(fn () => $allocator->claim(billingUuidV4(), $user51['principal_id'], $user51['tenant_id'], new DateTimeImmutable()))
-            ->toThrow(Founding50Exception::class, 'All 50 Founding 50 slots');
+        expect(fn () => $allocator->claim(billingUuidV4(), $user21['principal_id'], $user21['tenant_id'], new DateTimeImmutable()))
+            ->toThrow(Founding50Exception::class, 'All 20 Founding 20 slots');
     });
 });
 
@@ -163,7 +166,7 @@ it('starts the 6-month benefit only on the first verified usable database resour
             $otherTenant['tenant_id'],
             $otherResourceId,
             1,
-        ))->toThrow(Founding50Exception::class, 'does not match the Founding 50 allocation tenant');
+        ))->toThrow(Founding50Exception::class, 'does not match the Founding 20 allocation tenant');
 
         $resourceId = billingUuidV4();
 

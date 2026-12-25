@@ -102,7 +102,7 @@ const claimFounding50 = async (): Promise<void> => {
     headers: csrfHeaders({ Accept: 'application/json' }),
   })
   const data = (await res.json()) as { error?: string; slot_number?: number }
-  feedback.value = res.ok ? `Claimed Founding 50 slot #${data.slot_number}.` : (data.error ?? 'Unable to claim slot.')
+  feedback.value = res.ok ? `Claimed Founding 20 slot #${data.slot_number}.` : (data.error ?? 'Unable to claim slot.')
   if (res.ok) router.reload()
 }
 
@@ -166,7 +166,7 @@ const confirmRevokeCredential = async (): Promise<void> => {
       <!-- Unverified Email Banner -->
       <Alert v-if="!props.emailVerified">
         <AlertDescription>
-          Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 50 slot.
+          Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 20 slot.
         </AlertDescription>
       </Alert>
 
@@ -174,12 +174,12 @@ const confirmRevokeCredential = async (): Promise<void> => {
         <AlertDescription>{{ feedback }}</AlertDescription>
       </Alert>
 
-      <!-- Founding 50 Banner -->
+      <!-- Founding 20 Banner -->
       <Card v-if="props.founding50">
         <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <div class="flex items-center gap-2">
-              <CardTitle class="text-base">Founding 50 · Slot #{{ props.founding50.slot_number }}</CardTitle>
+              <CardTitle class="text-base">Founding 20 · Slot #{{ props.founding50.slot_number }}</CardTitle>
               <StatusBadge :badge="props.founding50.badge" />
             </div>
             <CardDescription>
@@ -191,13 +191,13 @@ const confirmRevokeCredential = async (): Promise<void> => {
       <Card v-else>
         <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
-            <CardTitle class="text-base">Founding 50</CardTitle>
+            <CardTitle class="text-base">Founding 20</CardTitle>
             <CardDescription>
               Claim one reserved slot (6 free Pro months starting on your first verified usable database).
             </CardDescription>
           </div>
           <Button variant="outline" :disabled="!props.emailVerified" @click="claimFounding50">
-            Claim Founding 50 slot
+            Claim Founding 20 slot
           </Button>
         </CardHeader>
       </Card>

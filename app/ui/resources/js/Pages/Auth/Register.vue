@@ -30,7 +30,7 @@ const submit = (): void => {
       <header class="mb-6">
         <h1 class="text-2xl text-[#111111]">Create your utomo.app account</h1>
         <p class="mt-1 text-sm text-[#525252]">
-          Start with a personal workspace and verify your email to claim Founding 50.
+          Start with a personal workspace and verify your email to claim Founding 20.
         </p>
       </header>
 
