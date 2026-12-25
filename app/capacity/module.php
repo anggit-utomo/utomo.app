@@ -20,6 +20,7 @@ return [
             'mgmtRamMb' => static fn (ContainerInterface $container): int => (int) $container->get(ConfigRepositoryInterface::class)->get('capacity.mgmt_ram_mb'),
             'headroomReserveMb' => static fn (ContainerInterface $container): int => (int) $container->get(ConfigRepositoryInterface::class)->get('capacity.headroom_reserve_mb'),
             'perDbRamMb' => static fn (ContainerInterface $container): int => (int) $container->get(ConfigRepositoryInterface::class)->get('capacity.per_db_ram_mb'),
+            'defaultNodeId' => static fn (ContainerInterface $container): string => (string) $container->get(ConfigRepositoryInterface::class)->get('capacity.default_node_id'),
         ],
     ],
 ];

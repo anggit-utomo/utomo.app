@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Capacity\Contract\AdmissionGateInterface;
 use App\Provisioning\Contract\ActivationObserverInterface;
 use App\Provisioning\Contract\CredentialLifecycleServiceInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
@@ -50,7 +51,7 @@ return [
         ],
         ProvisioningCoordinator::class => [
             'studioAgentRole' => fn (ContainerInterface $container): string => (string) $container->get(ConfigRepositoryInterface::class)->get('studio.agent.username'),
-            'admissionGate' => fn (ContainerInterface $container): \App\Capacity\Contract\AdmissionGateInterface => $container->get(\App\Capacity\Contract\AdmissionGateInterface::class),
+            'admissionGate' => fn (ContainerInterface $container): AdmissionGateInterface => $container->get(AdmissionGateInterface::class),
         ],
         StudioLimitsResolver::class => [
             'freeLimits' => fn (ContainerInterface $container): array => (array) $container->get(ConfigRepositoryInterface::class)->get('studio.limits.free'),

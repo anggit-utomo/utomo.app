@@ -220,3 +220,25 @@ it('enforces dual-verified safe account linking', function (): void {
         expect($actions)->toContain('auth.oidc_login');
     });
 });
+
+it('rejects callback when provider returns a mismatched nonce claim', function (): void {
+    runInRollback(function (PDO $pdo): void {
+        $conn = pdoConnectionAdapter($pdo);
+        $qb = pdoQueryBuilderFactory($conn);
+        $auth = new AuthService($conn, $conn);
+        $tenancy = new TenantService($conn, $conn);
+        $audit = new AuditLogger($conn, $tenancy);
+        $signup = new SignupService($auth, $tenancy, $audit, $conn);
+        $session = fakeOidcSession();
+
+        $provider = fakeOidcProvider(
+            OidcProvider::Google,
+            new OidcIdentityPayload(OidcProvider::Google, 'g-nonce', 'nonce@utomo.test', true, nonce: 'wrong-nonce'),
+        );
+        $oidc = new OidcAuthService($qb, $conn, $auth, $signup, $audit, $session, [$provider]);
+        $req = $oidc->beginAuthorization(OidcProvider::Google, 'http://localhost/cb');
+
+        expect(fn () => $oidc->completeCallback(OidcProvider::Google, 'code', $req['state'], 'http://localhost/cb'))
+            ->toThrow(AuthenticationException::class);
+    });
+});

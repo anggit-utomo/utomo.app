@@ -7,6 +7,7 @@ namespace App\Ui\Http;
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Billing\Contract\Founding50AllocatorInterface;
 use App\Billing\Exception\Founding50Exception;
+use App\Capacity\Exception\AdmissionDeniedException;
 use App\Identity\Contract\AuthServiceInterface;
 use App\Provisioning\Contract\CredentialLifecycleServiceInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
@@ -136,6 +137,8 @@ class DashboardController
             );
         } catch (ProvisioningException $exception) {
             return Response::json(['error' => $exception->getMessage()], $exception->httpStatus);
+        } catch (AdmissionDeniedException $exception) {
+            return Response::json(['error' => $exception->getMessage()], 503);
         }
 
         return Response::json($accepted, 202);

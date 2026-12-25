@@ -6,6 +6,7 @@ use App\Audit\Service\AuditLogger;
 use App\Billing\Service\Founding50Allocator;
 use App\Identity\Service\AuthService;
 use App\Identity\Service\SignupService;
+use App\Provisioning\Support\Uuid;
 use App\Tenancy\Enum\MembershipRole;
 use App\Tenancy\Exception\TenantAccessDeniedException;
 use App\Tenancy\Service\TenantMembershipService;
@@ -32,7 +33,7 @@ it('manages invitations, RBAC, last-owner protection, and ownership transfer wit
             ->where('id', '=', $owner['principal_id'])
             ->update(['email_verified_at' => new DateTimeImmutable('now', new DateTimeZone('UTC'))]);
         $claim = $founding50->claim(
-            \App\Provisioning\Support\Uuid::v4(),
+            Uuid::v4(),
             $owner['principal_id'],
             $owner['tenant_id'],
             new DateTimeImmutable('now', new DateTimeZone('UTC')),

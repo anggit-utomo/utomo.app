@@ -19,25 +19,27 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
         private readonly int $mgmtRamMb,
         private readonly int $headroomReserveMb,
         private readonly int $perDbRamMb,
+        private readonly string $defaultNodeId = 'node-1',
     ) {}
 
-    public function assertAdmissible(string $nodeId = 'node-1', ?int $additionalRamMb = null): void
+    public function assertAdmissible(?string $nodeId = null, ?int $additionalRamMb = null): void
     {
-        $snapshot = $this->snapshot($nodeId, $additionalRamMb);
+        $resolvedNodeId = $nodeId ?? $this->defaultNodeId;
+        $snapshot = $this->snapshot($resolvedNodeId, $additionalRamMb);
         if ($snapshot['admissible']) {
             return;
         }
 
         if ($snapshot['admission_paused']) {
-            throw AdmissionDeniedException::paused($nodeId);
+            throw AdmissionDeniedException::paused($resolvedNodeId);
         }
 
         if ($snapshot['reason'] === 'headroom_unknown') {
-            throw AdmissionDeniedException::headroomUnknown($nodeId);
+            throw AdmissionDeniedException::headroomUnknown($resolvedNodeId);
         }
 
         throw AdmissionDeniedException::headroomExhausted(
-            $nodeId,
+            $resolvedNodeId,
             $snapshot['projected_ram_mb'],
             $snapshot['usable_ram_mb'],
         );
@@ -54,8 +56,9 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
      *     reason: ?string
      * }
      */
-    public function snapshot(string $nodeId = 'node-1', ?int $additionalRamMb = null): array
+    public function snapshot(?string $nodeId = null, ?int $additionalRamMb = null): array
     {
+        $resolvedNodeId = $nodeId ?? $this->defaultNodeId;
         $activeDatabases = (int) $this->queryBuilder->create()
             ->table('database_resources')
             ->where('status', '!=', 'deleted')
@@ -71,7 +74,7 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
 
         if ($this->admissionPaused) {
             return [
-                'node_id' => $nodeId,
+                'node_id' => $resolvedNodeId,
                 'admissible' => false,
                 'admission_paused' => true,
                 'active_databases' => $activeDatabases,
@@ -83,7 +86,7 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
 
         if ($this->usableRamMb <= 0 || $this->perDbRamMb <= 0 || $deltaMb < 0) {
             return [
-                'node_id' => $nodeId,
+                'node_id' => $resolvedNodeId,
                 'admissible' => false,
                 'admission_paused' => false,
                 'active_databases' => $activeDatabases,
@@ -95,7 +98,7 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
 
         if ($projectedMb > $this->usableRamMb) {
             return [
-                'node_id' => $nodeId,
+                'node_id' => $resolvedNodeId,
                 'admissible' => false,
                 'admission_paused' => false,
                 'active_databases' => $activeDatabases,
@@ -106,7 +109,7 @@ class NodeCapacityAdmissionGate implements AdmissionGateInterface
         }
 
         return [
-            'node_id' => $nodeId,
+            'node_id' => $resolvedNodeId,
             'admissible' => true,
             'admission_paused' => false,
             'active_databases' => $activeDatabases,

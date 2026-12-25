@@ -10,7 +10,7 @@ use Marko\Routing\Middleware\MiddlewareInterface;
 
 class SecurityHeadersMiddleware implements MiddlewareInterface
 {
-    private const string BASELINE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
+    private const string BASELINE_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'";
 
     public function handle(
         Request $request,

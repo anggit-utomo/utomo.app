@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tenancy\Service;
 
 use App\Audit\Contract\AuditLoggerInterface;
+use App\Provisioning\Support\Uuid;
 use App\Tenancy\Contract\TenantMembershipServiceInterface;
 use App\Tenancy\Enum\MembershipRole;
 use App\Tenancy\Exception\TenantAccessDeniedException;
@@ -51,7 +52,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
 
         $rawToken = bin2hex(random_bytes(32));
         $tokenHash = hash('sha256', $rawToken);
-        $invitationId = $this->uuidV4();
+        $invitationId = Uuid::v4();
         $expiresAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
             ->modify(sprintf('+%d hours', $ttlHours));
 
@@ -66,9 +67,11 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         ): void {
             $actorRole = $this->lockAndGetRole($actorPrincipalId, $tenantId);
             if ($role === MembershipRole::Admin && $actorRole !== MembershipRole::Owner) {
+                $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.invitation_denied', 'tenant_invitation', null, 'owner_required');
                 throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
             }
             if (!in_array($actorRole, [MembershipRole::Owner, MembershipRole::Admin], true)) {
+                $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.invitation_denied', 'tenant_invitation', null, 'insufficient_role');
                 throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
             }
 
@@ -86,7 +89,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         });
 
         $this->audit->record(
-            id: $this->uuidV4(),
+            id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $actorPrincipalId,
             action: 'tenant.invitation_created',
@@ -136,7 +139,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         });
 
         $this->audit->record(
-            id: $this->uuidV4(),
+            id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $actorPrincipalId,
             action: 'tenant.invitation_revoked',
@@ -240,7 +243,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         });
 
         $this->audit->record(
-            id: $this->uuidV4(),
+            id: Uuid::v4(),
             tenantId: $accepted['tenant_id'],
             principalId: $principalId,
             action: 'tenant.invitation_accepted',
@@ -301,7 +304,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         }
 
         $this->audit->record(
-            id: $this->uuidV4(),
+            id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $actorPrincipalId,
             action: 'tenant.member_role_updated',
@@ -359,7 +362,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         });
 
         $this->audit->record(
-            id: $this->uuidV4(),
+            id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $actorPrincipalId,
             action: 'tenant.ownership_transferred',
@@ -412,12 +415,24 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         return MembershipRole::from((string) $row['role']);
     }
 
-    private function uuidV4(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
+    private function recordDenied(
+        string $tenantId,
+        string $principalId,
+        string $action,
+        string $targetType,
+        ?string $targetId,
+        string $reasonCode,
+    ): void {
+        $this->audit->record(
+            id: Uuid::v4(),
+            tenantId: $tenantId,
+            principalId: $principalId,
+            action: $action,
+            targetType: $targetType,
+            targetId: $targetId,
+            targetGeneration: null,
+            outcome: 'denied',
+            metadata: ['reason_code' => $reasonCode],
+        );
     }
 }

@@ -11,8 +11,7 @@ use App\Identity\Contract\OidcProviderInterface;
 use App\Identity\Contract\SignupServiceInterface;
 use App\Identity\Enum\OidcProvider;
 use App\Identity\Exception\AuthenticationException;
-use App\Identity\Provider\GitHubOidcProvider;
-use App\Identity\Provider\GoogleOidcProvider;
+use App\Provisioning\Support\Uuid;
 use DateTimeImmutable;
 use DateTimeZone;
 use Marko\Database\Connection\TransactionInterface;
@@ -43,10 +42,6 @@ class OidcAuthService implements OidcAuthServiceInterface
         $map = [];
         foreach ($providers as $provider) {
             $map[$provider->provider()->value] = $provider;
-        }
-        if ($map === []) {
-            $map[OidcProvider::GitHub->value] = new GitHubOidcProvider();
-            $map[OidcProvider::Google->value] = new GoogleOidcProvider();
         }
         $this->providers = $map;
     }
@@ -109,6 +104,9 @@ class OidcAuthService implements OidcAuthServiceInterface
         }
 
         $identity = $driver->exchangeCodeForIdentity($code, $redirectUri, $expectedNonce);
+        if ($identity->nonce !== null && !hash_equals($expectedNonce, $identity->nonce)) {
+            throw AuthenticationException::oidcInvalidNonce();
+        }
         $normalizedEmail = strtolower(trim($identity->email));
 
         /** @var array{principal_id: string, tenant_id: string|null, linked: bool, created: bool} $resolved */
@@ -116,7 +114,7 @@ class OidcAuthService implements OidcAuthServiceInterface
             $existingLink = $this->queryBuilder->create()
                 ->table('oidc_identities')
                 ->select('principal_id')
-                ->where('provider', '=', $identity->provider->value)
+                ->where('provider', '=', $identity->provider)
                 ->where('provider_subject', '=', $identity->subject)
                 ->lockForUpdate()
                 ->first();
@@ -149,7 +147,7 @@ class OidcAuthService implements OidcAuthServiceInterface
                 if (!$localVerified || !$identity->emailVerified) {
                     if ($tenantId !== null) {
                         $this->audit->record(
-                            id: $this->uuidV4(),
+                            id: Uuid::v4(),
                             tenantId: $tenantId,
                             principalId: $principalId,
                             action: 'auth.oidc_link_denied',
@@ -170,9 +168,9 @@ class OidcAuthService implements OidcAuthServiceInterface
                 $this->queryBuilder->create()
                     ->table('oidc_identities')
                     ->insert([
-                        'id' => $this->uuidV4(),
+                        'id' => Uuid::v4(),
                         'principal_id' => $principalId,
-                        'provider' => $identity->provider->value,
+                        'provider' => $identity->provider,
                         'provider_subject' => $identity->subject,
                         'provider_email' => $normalizedEmail,
                         'email_verified' => true,
@@ -203,9 +201,9 @@ class OidcAuthService implements OidcAuthServiceInterface
             $this->queryBuilder->create()
                 ->table('oidc_identities')
                 ->insert([
-                    'id' => $this->uuidV4(),
+                    'id' => Uuid::v4(),
                     'principal_id' => $signupResult['principal_id'],
-                    'provider' => $identity->provider->value,
+                    'provider' => $identity->provider,
                     'provider_subject' => $identity->subject,
                     'provider_email' => $normalizedEmail,
                     'email_verified' => $identity->emailVerified,
@@ -227,7 +225,7 @@ class OidcAuthService implements OidcAuthServiceInterface
                 : ($resolved['linked'] ? 'auth.oidc_linked' : 'auth.oidc_login');
 
             $this->audit->record(
-                id: $this->uuidV4(),
+                id: Uuid::v4(),
                 tenantId: $resolved['tenant_id'],
                 principalId: $resolved['principal_id'],
                 action: $action,
@@ -268,14 +266,5 @@ class OidcAuthService implements OidcAuthServiceInterface
             ->first();
 
         return $row !== null ? (string) $row['tenant_id'] : null;
-    }
-
-    private function uuidV4(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

@@ -10,7 +10,7 @@ interface AdmissionGateInterface
      * Assert that the node can safely admit one more database provisioning request.
      * Fails closed when admission_paused is true, headroom is unknown, or P + B + W + M + H > U.
      */
-    public function assertAdmissible(string $nodeId = 'node-1', ?int $additionalRamMb = null): void;
+    public function assertAdmissible(?string $nodeId = null, ?int $additionalRamMb = null): void;
 
     /**
      * @return array{
@@ -23,5 +23,5 @@ interface AdmissionGateInterface
      *     reason: ?string
      * }
      */
-    public function snapshot(string $nodeId = 'node-1', ?int $additionalRamMb = null): array;
+    public function snapshot(?string $nodeId = null, ?int $additionalRamMb = null): array;
 }

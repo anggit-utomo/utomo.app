@@ -13,5 +13,6 @@ readonly class OidcIdentityPayload
         public string $subject,
         public string $email,
         public bool $emailVerified,
+        public ?string $nonce = null,
     ) {}
 }
