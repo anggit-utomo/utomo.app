@@ -17,6 +17,26 @@ export default defineConfig({
     manifest: true,
     rollupOptions: {
       input: ['app/ui/resources/js/app.ts'],
+      output: {
+        manualChunks(id) {
+          if (
+            id.includes('node_modules/codemirror')
+            || id.includes('node_modules/@codemirror/')
+            || id.includes('node_modules/@lezer/')
+          ) {
+            return 'codemirror'
+          }
+          if (
+            id.includes('node_modules/reka-ui')
+            || id.includes('node_modules/@lucide/vue')
+          ) {
+            return 'ui-vendor'
+          }
+          if (id.includes('node_modules/')) {
+            return 'vendor'
+          }
+        },
+      },
     },
   },
 })
