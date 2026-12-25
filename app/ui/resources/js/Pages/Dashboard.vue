@@ -19,8 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import CreateDatabaseDialog, { type ReadyCredentialPayload } from '../Components/CreateDatabaseDialog.vue'
-import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
+import CreateDatabaseDialog from '../Components/CreateDatabaseDialog.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
 import AppLayout from '../Layouts/AppLayout.vue'
 
@@ -75,7 +74,6 @@ const props = withDefaults(
 )
 
 const createDialogOpen = ref(false)
-const activeCredential = ref<ReadyCredentialPayload | null>(null)
 const claiming = ref(false)
 const resending = ref(false)
 
@@ -124,20 +122,6 @@ const resendVerification = async (): Promise<void> => {
     toast.error('Network error while sending verification email.')
   } finally {
     resending.value = false
-  }
-}
-
-const onDatabaseReady = (credential: ReadyCredentialPayload): void => {
-  activeCredential.value = credential
-}
-
-const dismissCredential = (): void => {
-  const targetId = activeCredential.value?.databaseResourceId
-  activeCredential.value = null
-  if (targetId) {
-    router.visit(`/databases/${targetId}`)
-  } else {
-    router.reload()
   }
 }
 </script>
@@ -345,9 +329,6 @@ const dismissCredential = (): void => {
       :open="createDialogOpen"
       @update:open="createDialogOpen = $event"
       @created="router.reload()"
-      @ready="onDatabaseReady"
     />
-
-    <OneTimeCredentialModal :credential="activeCredential" @dismiss="dismissCredential" />
   </AppLayout>
 </template>

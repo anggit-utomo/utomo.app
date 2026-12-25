@@ -40,27 +40,31 @@ const fullUri = computed(() => {
   return `postgresql://${c.role}:${props.credential.oneTimePassword}@${c.host}:${c.port}/${c.database}?sslmode=${c.sslMode}`
 })
 
-const downloadEnv = (): void => {
+const downloadCredentials = (): void => {
   const cred = props.credential
   if (!cred) return
 
   const lines = [
-    '# utomo.app PostgreSQL credentials (shown once - do NOT commit to git)',
-    `# Credential version: v${cred.version}`,
+    'utomo.app PostgreSQL Credentials',
+    'IMPORTANT: Shown once — do NOT commit this file to git.',
+    '------------------------------------------------------------',
+    `Database label : ${cred.logicalName ?? cred.databaseResourceId}`,
+    `Version        : v${cred.version}`,
   ]
 
   if (cred.connection && fullUri.value) {
     lines.push(
-      `DATABASE_URL=${fullUri.value}`,
-      `PGHOST=${cred.connection.host}`,
-      `PGPORT=${cred.connection.port}`,
-      `PGDATABASE=${cred.connection.database}`,
-      `PGUSER=${cred.connection.role}`,
-      `PGPASSWORD=${cred.oneTimePassword}`,
-      `PGSSLMODE=${cred.connection.sslMode}`,
+      `Host           : ${cred.connection.host}`,
+      `Port           : ${cred.connection.port}`,
+      `Database       : ${cred.connection.database}`,
+      `Role           : ${cred.connection.role}`,
+      `Password       : ${cred.oneTimePassword}`,
+      `SSL mode       : ${cred.connection.sslMode}`,
+      '',
+      `Connection URI : ${fullUri.value}`,
     )
   } else {
-    lines.push(`PGPASSWORD=${cred.oneTimePassword}`)
+    lines.push(`Password       : ${cred.oneTimePassword}`)
   }
 
   const safeName = (cred.logicalName || cred.databaseResourceId)
@@ -72,7 +76,7 @@ const downloadEnv = (): void => {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = `${safeName}.env`
+  link.download = `${safeName}-credentials.txt`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -159,9 +163,9 @@ const downloadEnv = (): void => {
           </div>
 
           <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
-            <Button type="button" variant="outline" @click="downloadEnv">
+            <Button type="button" variant="outline" @click="downloadCredentials">
               <Download data-icon="inline-start" />
-              <span>Download .env</span>
+              <span>Download .txt</span>
             </Button>
             <Button @click="emit('dismiss')">
               I have saved these credentials

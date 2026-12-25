@@ -1,0 +1,80 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
+import { AlertTriangle, CheckCircle2, X } from 'lucide-vue-next'
+import {
+  dismissProvisioningJob,
+  openJobCredential,
+  provisioningJobs,
+} from '@/lib/provisioningStore'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+</script>
+
+<template>
+  <div
+    v-if="provisioningJobs.length > 0"
+    class="pointer-events-none fixed right-4 bottom-4 z-30 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col gap-2"
+    aria-live="polite"
+  >
+    <div
+      v-for="job in provisioningJobs"
+      :key="job.id"
+      class="pointer-events-auto flex flex-col gap-3 rounded-lg bg-card p-4 shadow-menu"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex min-w-0 items-start gap-2.5">
+          <Spinner v-if="job.status === 'creating'" class="mt-0.5 shrink-0" />
+          <CheckCircle2 v-else-if="job.status === 'ready'" class="mt-0.5 size-4 shrink-0 text-emerald-700" />
+          <AlertTriangle v-else class="mt-0.5 size-4 shrink-0 text-destructive" />
+
+          <div class="flex min-w-0 flex-col gap-0.5">
+            <span class="truncate text-sm text-foreground">
+              <template v-if="job.status === 'creating'">
+                Creating <span class="font-mono">{{ job.logicalName }}</span>…
+              </template>
+              <template v-else-if="job.status === 'ready'">
+                <span class="font-mono">{{ job.logicalName }}</span> is ready
+              </template>
+              <template v-else>
+                <span class="font-mono">{{ job.logicalName }}</span> needs attention
+              </template>
+            </span>
+
+            <span class="text-xs text-muted-foreground">
+              <template v-if="job.status === 'creating'">
+                You can keep using other pages while we finish setup.
+              </template>
+              <template v-else-if="job.status === 'ready'">
+                {{ job.error || 'One-time password is ready to view and download.' }}
+              </template>
+              <template v-else>
+                {{ job.error }}
+              </template>
+            </span>
+          </div>
+        </div>
+
+        <Button
+          v-if="job.status !== 'creating'"
+          type="button"
+          variant="ghost"
+          size="icon"
+          :aria-label="`Dismiss status for ${job.logicalName}`"
+          class="-mt-1 -mr-1 shrink-0"
+          @click="dismissProvisioningJob(job.id)"
+        >
+          <X class="size-3.5" />
+        </Button>
+      </div>
+
+      <div v-if="job.status === 'ready'" class="flex flex-wrap items-center justify-end gap-2">
+        <Button as-child variant="outline" size="sm">
+          <Link :href="`/databases/${job.id}`">Open database</Link>
+        </Button>
+        <Button v-if="job.credential" size="sm" @click="openJobCredential(job.id)">
+          View password
+        </Button>
+      </div>
+    </div>
+  </div>
+</template>

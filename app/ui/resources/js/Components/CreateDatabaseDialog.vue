@@ -1,32 +1,16 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { toast } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
 import { parseApiError } from '@/lib/http'
+import { trackProvisioningDatabase, type ReadyCredentialPayload } from '@/lib/provisioningStore'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
 
-interface CredentialConnection {
-  host: string
-  port: number
-  database: string
-  role: string
-  sslMode: string
-}
-
-export interface ReadyCredentialPayload {
-  revealOnce: true
-  databaseResourceId: string
-  logicalName?: string
-  version: number
-  oneTimePassword: string
-  notice: string
-  connection?: CredentialConnection | null
-}
+export type { ReadyCredentialPayload }
 
 const props = defineProps<{
   open: boolean
@@ -35,27 +19,12 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:open': [value: boolean]
   created: [payload: { status?: string; logicalName: string; id?: string }]
-  ready: [credential: ReadyCredentialPayload]
 }>()
 
 const logicalName = ref('')
 const submitting = ref(false)
-const polling = ref(false)
-const statusLabel = ref('')
 const errorMessage = ref<string | null>(null)
 const errorKind = ref<string | null>(null)
-let pollTimer: ReturnType<typeof setInterval> | null = null
-
-const stopPolling = (): void => {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
-  polling.value = false
-  statusLabel.value = ''
-}
-
-onBeforeUnmount(stopPolling)
 
 watch(
   () => props.open,
@@ -63,83 +32,13 @@ watch(
     if (isOpen) {
       errorMessage.value = null
       errorKind.value = null
-      statusLabel.value = ''
-    } else {
-      stopPolling()
     }
   },
 )
 
-const isBusy = (): boolean => submitting.value || polling.value
-
-const pollUntilReady = (resourceId: string, generation: number, name: string): void => {
-  polling.value = true
-  statusLabel.value = 'Creating database…'
-  let attempts = 0
-  const maxAttempts = 30
-
-  pollTimer = setInterval(async () => {
-    attempts += 1
-    try {
-      const res = await fetch(`/databases/${resourceId}/status`, {
-        headers: { Accept: 'application/json' },
-      })
-      if (!res.ok) return
-      const data = (await res.json()) as {
-        status: string
-        generation: number
-        logical_name: string
-      }
-
-      if (data.status === 'ready') {
-        stopPolling()
-        statusLabel.value = 'Preparing credentials…'
-        const rotRes = await fetch(`/databases/${resourceId}/rotate`, {
-          method: 'POST',
-          headers: csrfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
-          body: JSON.stringify({ generation: data.generation || generation }),
-        })
-        if (rotRes.ok) {
-          const credential = (await rotRes.json()) as ReadyCredentialPayload
-          logicalName.value = ''
-          emit('ready', credential)
-          emit('update:open', false)
-          emit('created', { status: 'ready', logicalName: name, id: resourceId })
-          return
-        }
-        toast.warning(`${name} is ready.`, {
-          description: 'Open the Connect tab to generate your password.',
-        })
-        logicalName.value = ''
-        emit('created', { status: 'ready', logicalName: name, id: resourceId })
-        emit('update:open', false)
-        return
-      }
-
-      if (data.status === 'outcome_unknown' || data.status === 'failed') {
-        stopPolling()
-        errorMessage.value = `Provisioning stopped with status "${data.status}". Check Activity for details.`
-        errorKind.value = 'unknown'
-        emit('created', { status: data.status, logicalName: name, id: resourceId })
-        return
-      }
-    } catch {
-      // Transient polling hiccup; keep trying until timeout
-    }
-
-    if (attempts >= maxAttempts) {
-      stopPolling()
-      toast.info(`${name} is still provisioning. Check the Databases page shortly.`)
-      logicalName.value = ''
-      emit('created', { status: 'provisioning', logicalName: name, id: resourceId })
-      emit('update:open', false)
-    }
-  }, 1000)
-}
-
 const submit = async (): Promise<void> => {
   const trimmed = logicalName.value.trim()
-  if (!trimmed || isBusy()) return
+  if (!trimmed || submitting.value) return
 
   submitting.value = true
   errorMessage.value = null
@@ -171,15 +70,15 @@ const submit = async (): Promise<void> => {
       status?: string
     }
 
+    logicalName.value = ''
+    emit('update:open', false)
+
     if (data.database_resource_id) {
-      pollUntilReady(data.database_resource_id, data.generation ?? 1, trimmed)
-      return
+      // Hand off to non-blocking floating status card so user can freely navigate.
+      trackProvisioningDatabase(data.database_resource_id, data.generation ?? 1, trimmed)
     }
 
-    logicalName.value = ''
-    toast.success(`Database ${trimmed} requested.`)
-    emit('created', { status: data.status, logicalName: trimmed })
-    emit('update:open', false)
+    emit('created', { status: data.status, logicalName: trimmed, id: data.database_resource_id })
   } catch {
     errorMessage.value = 'Network error. Please try again.'
     errorKind.value = 'unknown'
@@ -190,18 +89,16 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-  <DialogRoot :open="open" @update:open="(v) => { if (!isBusy()) emit('update:open', v) }">
+  <DialogRoot :open="open" @update:open="emit('update:open', $event)">
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
       <DialogContent
         class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-5 shadow-modal"
-        @pointer-down-outside="(e) => { if (isBusy()) e.preventDefault() }"
-        @escape-key-down="(e) => { if (isBusy()) e.preventDefault() }"
       >
         <div class="flex flex-col gap-1">
           <DialogTitle class="text-base text-foreground">Create database</DialogTitle>
           <DialogDescription class="text-sm text-muted-foreground">
-            Give your PostgreSQL 16 database a short name. We'll notify you as soon as it's ready.
+            Give your PostgreSQL 16 database a short name. Progress will appear in the corner so you can keep working.
           </DialogDescription>
         </div>
 
@@ -214,12 +111,7 @@ const submit = async (): Promise<void> => {
             <AlertDescription>{{ errorMessage }}</AlertDescription>
           </Alert>
 
-          <div v-if="polling" class="flex items-center gap-3 rounded-md bg-muted px-3 py-3 text-sm text-foreground">
-            <Spinner />
-            <span>{{ statusLabel || 'Creating database…' }}</span>
-          </div>
-
-          <div v-else class="flex flex-col gap-1.5">
+          <div class="flex flex-col gap-1.5">
             <Label for="create-db-logical-name">Database name</Label>
             <Input
               id="create-db-logical-name"
@@ -240,14 +132,14 @@ const submit = async (): Promise<void> => {
             <Button
               type="button"
               variant="outline"
-              :disabled="isBusy()"
+              :disabled="submitting"
               @click="emit('update:open', false)"
             >
               Cancel
             </Button>
-            <Button v-if="!polling" type="submit" :disabled="submitting || !logicalName.trim()">
+            <Button type="submit" :disabled="submitting || !logicalName.trim()">
               <Spinner v-if="submitting" data-icon="inline-start" />
-              <span>{{ submitting ? 'Submitting…' : 'Create database' }}</span>
+              <span>{{ submitting ? 'Starting…' : 'Create database' }}</span>
             </Button>
           </div>
         </form>

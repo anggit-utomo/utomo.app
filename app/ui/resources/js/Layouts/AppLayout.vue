@@ -5,8 +5,11 @@ import { ref } from 'vue'
 import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { Toaster } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
+import { dismissGlobalCredential, globalCredential } from '@/lib/provisioningStore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
+import ProvisioningStatusCard from '../Components/ProvisioningStatusCard.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
 
 interface BadgeMeta {
@@ -161,6 +164,8 @@ const logout = (): void => {
       <slot />
     </main>
 
-    <Toaster position="bottom-right" :toast-options="{ style: { background: 'var(--card)', color: 'var(--foreground)' } }" />
+    <ProvisioningStatusCard />
+    <OneTimeCredentialModal :credential="globalCredential" @dismiss="dismissGlobalCredential" />
+    <Toaster position="bottom-left" :toast-options="{ style: { background: 'var(--card)', color: 'var(--foreground)' } }" />
   </div>
 </template>

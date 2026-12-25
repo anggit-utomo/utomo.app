@@ -21,8 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import CreateDatabaseDialog, { type ReadyCredentialPayload } from '../../Components/CreateDatabaseDialog.vue'
-import OneTimeCredentialModal from '../../Components/OneTimeCredentialModal.vue'
+import CreateDatabaseDialog from '../../Components/CreateDatabaseDialog.vue'
 import StatusBadge from '../../Components/StatusBadge.vue'
 import AppLayout from '../../Layouts/AppLayout.vue'
 
@@ -61,7 +60,6 @@ const props = withDefaults(
 const search = ref('')
 const statusFilter = ref('active')
 const createDialogOpen = ref(false)
-const activeCredential = ref<ReadyCredentialPayload | null>(null)
 
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
 
@@ -76,16 +74,6 @@ const filteredDatabases = computed(() => {
     return true
   })
 })
-
-const dismissCredential = (): void => {
-  const targetId = activeCredential.value?.databaseResourceId
-  activeCredential.value = null
-  if (targetId) {
-    router.visit(`/databases/${targetId}`)
-    return
-  }
-  router.reload()
-}
 </script>
 
 <template>
@@ -206,9 +194,6 @@ const dismissCredential = (): void => {
       :open="createDialogOpen"
       @update:open="createDialogOpen = $event"
       @created="router.reload()"
-      @ready="(cred) => { activeCredential = cred }"
     />
-
-    <OneTimeCredentialModal :credential="activeCredential" @dismiss="dismissCredential" />
   </AppLayout>
 </template>
