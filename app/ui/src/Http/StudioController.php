@@ -73,7 +73,7 @@ class StudioController
                 'logical_name' => $ctx['logical_name'],
                 'generation' => $ctx['generation'],
                 'status' => $ctx['status'],
-                'badge' => $badge->toMeta(),
+                'badge' => $badge->meta(),
             ],
             'limits' => $limits->toArray(),
         ]);
