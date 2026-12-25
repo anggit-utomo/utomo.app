@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useForm } from '@inertiajs/vue3'
+import { csrfHeaders } from '@/lib/csrf'
 
 interface AuthProvider {
   id: string
@@ -18,7 +19,7 @@ const form = useForm({
 })
 
 const submit = (): void => {
-  form.post('/login')
+  form.post('/login', { headers: csrfHeaders() })
 }
 </script>
 

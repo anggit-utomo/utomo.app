@@ -14,18 +14,22 @@ use App\StudioSchema\Contract\SchemaManagerInterface;
 use App\StudioSql\Contract\SqlWorkspaceInterface;
 use App\StudioSql\Enum\SqlExecutionMode;
 use App\Ui\Enum\TruthfulStatusBadge;
+use App\Ui\Http\Middleware\CsrfMiddleware;
+use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use Marko\Core\Exceptions\MarkoException;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
 use Marko\Routing\Attributes\FromBody;
 use Marko\Routing\Attributes\FromQuery;
 use Marko\Routing\Attributes\Get;
+use Marko\Routing\Attributes\Middleware;
 use Marko\Routing\Attributes\Post;
 use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
 class StudioController
 {
     public function __construct(

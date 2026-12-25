@@ -12,17 +12,21 @@ use App\Provisioning\Contract\CredentialLifecycleServiceInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
 use App\Provisioning\Exception\ProvisioningException;
 use App\Ui\Contract\UiViewModelBuilderInterface;
+use App\Ui\Http\Middleware\CsrfMiddleware;
+use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use DateTimeImmutable;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
 use Marko\Routing\Attributes\FromBody;
 use Marko\Routing\Attributes\Get;
+use Marko\Routing\Attributes\Middleware;
 use Marko\Routing\Attributes\Post;
 use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
 class DashboardController
 {
     public function __construct(

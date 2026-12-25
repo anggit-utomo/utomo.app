@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { csrfHeaders } from '@/lib/csrf'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -219,7 +220,7 @@ const executeDrop = async (cascade: boolean): Promise<void> => {
   notice.value = null
   const res = await fetch(`${baseUrl}/schema/drop`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: csrfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
     body: JSON.stringify({
       schema: dropPreview.value.schema,
       table: dropPreview.value.table,
@@ -281,7 +282,7 @@ const runSql = async (): Promise<void> => {
   try {
     const res = await fetch(`${baseUrl}/sql/execute`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: csrfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
       body: JSON.stringify({ sql: sqlText.value, mode: sqlMode.value }),
     })
     const data = (await res.json()) as typeof sqlResult.value & { error?: string }

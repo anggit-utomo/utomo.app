@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
+import { csrfHeaders } from '@/lib/csrf'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import StatusBadge from '../Components/StatusBadge.vue'
@@ -31,7 +32,7 @@ withDefaults(
 )
 
 const logout = (): void => {
-  router.post('/logout')
+  router.post('/logout', {}, { headers: csrfHeaders() })
 }
 </script>
 

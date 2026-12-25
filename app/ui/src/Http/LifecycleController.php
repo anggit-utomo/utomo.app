@@ -6,13 +6,17 @@ namespace App\Ui\Http;
 
 use App\Identity\Contract\AuthServiceInterface;
 use App\Lifecycle\Contract\DatabaseLifecycleServiceInterface;
+use App\Ui\Http\Middleware\CsrfMiddleware;
+use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use Marko\Core\Exceptions\MarkoException;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Routing\Attributes\FromBody;
+use Marko\Routing\Attributes\Middleware;
 use Marko\Routing\Attributes\Post;
 use Marko\Routing\Http\Response;
 use Marko\Session\Contracts\SessionInterface;
 
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
 class LifecycleController
 {
     public function __construct(

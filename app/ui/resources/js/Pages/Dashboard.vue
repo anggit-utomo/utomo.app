@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
+import { csrfHeaders } from '@/lib/csrf'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -96,7 +97,10 @@ const dismissCredential = (): void => {
 }
 
 const claimFounding50 = async (): Promise<void> => {
-  const res = await fetch('/founding50/claim', { method: 'POST', headers: { Accept: 'application/json' } })
+  const res = await fetch('/founding50/claim', {
+    method: 'POST',
+    headers: csrfHeaders({ Accept: 'application/json' }),
+  })
   const data = (await res.json()) as { error?: string; slot_number?: number }
   feedback.value = res.ok ? `Claimed Founding 50 slot #${data.slot_number}.` : (data.error ?? 'Unable to claim slot.')
   if (res.ok) router.reload()
@@ -107,11 +111,11 @@ const provisionDatabase = async (): Promise<void> => {
   const key = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   const res = await fetch('/databases', {
     method: 'POST',
-    headers: {
+    headers: csrfHeaders({
       'Content-Type': 'application/json',
       Accept: 'application/json',
       'Idempotency-Key': key,
-    },
+    }),
     body: JSON.stringify({ logicalName: logicalName.value.trim() }),
   })
   const data = (await res.json()) as { error?: string; status?: string }
@@ -125,7 +129,7 @@ const provisionDatabase = async (): Promise<void> => {
 const rotateCredential = async (db: DatabaseItem): Promise<void> => {
   const res = await fetch(`/databases/${db.id}/rotate`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: csrfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
     body: JSON.stringify({ generation: db.generation }),
   })
   if (res.ok) {
@@ -144,7 +148,7 @@ const confirmRevokeCredential = async (): Promise<void> => {
   if (!db) return
   const res = await fetch(`/databases/${db.id}/revoke`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: csrfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
     body: JSON.stringify({ generation: db.generation }),
   })
   revokeDialogOpen.value = false
