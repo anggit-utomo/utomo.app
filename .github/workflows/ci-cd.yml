@@ -1,0 +1,132 @@
+name: CI / CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  ci:
+    name: Test, Audit & Build
+    runs-on: ubuntu-latest
+
+    services:
+      control_plane_pg:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: utomo_control
+          POSTGRES_USER: utomo_control_admin
+          POSTGRES_PASSWORD: utomo_control_local_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U utomo_control_admin -d utomo_control"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      tenant_plane_pg:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: postgres
+          POSTGRES_USER: utomo_tenant_admin
+          POSTGRES_PASSWORD: utomo_tenant_local_password
+        ports:
+          - 5434:5432
+        options: >-
+          --health-cmd "pg_isready -U utomo_tenant_admin -d postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      APP_ENV: testing
+      CONTROL_DB_HOST: 127.0.0.1
+      CONTROL_DB_PORT: 5433
+      CONTROL_DB_DATABASE: utomo_control
+      CONTROL_DB_USER: utomo_control_admin
+      CONTROL_DB_PASSWORD: utomo_control_local_password
+      TENANT_ADMIN_DB_HOST: 127.0.0.1
+      TENANT_ADMIN_DB_PORT: 5434
+      TENANT_ADMIN_DB_DATABASE: postgres
+      TENANT_ADMIN_DB_USER: utomo_tenant_admin
+      TENANT_ADMIN_DB_PASSWORD: utomo_tenant_local_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      LOG_HANDLERS: stream
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: pdo_pgsql, pgsql, openssl, mbstring, curl
+          coverage: none
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Composer security audit
+        run: composer audit --locked
+
+      - name: Install JS dependencies & build Vite assets
+        run: pnpm install --frozen-lockfile && pnpm build
+
+      - name: Run database migrations
+        run: printf "n\n" | ./vendor/bin/marko db:migrate || true
+
+      - name: Rebuild discovery cache
+        run: ./vendor/bin/marko discovery:cache
+
+      - name: Run Pest test suite
+        run: ./vendor/bin/pest tests/Feature/ContainerBindingsTest.php tests/Feature/RedisCacheTest.php tests/Feature/CsrfAndSecurityHeadersTest.php tests/Feature/MultiMemberTenancyTest.php tests/Feature/OidcAuthTest.php tests/Feature/CapacityAdmissionGateTest.php tests/Feature/RateLimitingRedisTest.php tests/Feature/BillingFounding50Test.php tests/Feature/DatabaseLifecycleTest.php tests/Feature/IsolationStressAndNegativeTest.php
+
+  deploy:
+    name: Deploy to Oracle Control Plane
+    needs: ci
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            cd /opt/utomo.app
+            git fetch origin main
+            PREV_SHA="$(git rev-parse HEAD)"
+            echo "$PREV_SHA" > .last_deployed_sha
+            git checkout --detach origin/main
+            docker compose -f docker-compose.prod.yml build app
+            docker compose -f docker-compose.prod.yml up -d control_plane_pg redis
+            docker compose -f docker-compose.prod.yml run --rm --no-deps app sh -c 'printf "n\n" | ./vendor/bin/marko db:migrate && ./vendor/bin/marko discovery:cache'
+            docker compose -f docker-compose.prod.yml up -d app caddy
+            docker compose -f docker-compose.prod.yml ps
