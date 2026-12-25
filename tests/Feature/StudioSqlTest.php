@@ -84,6 +84,10 @@ it('enforces read_only at PostgreSQL level, rejects multi-statement SQL, respect
         $litRes = $workspace->execute('t1', 'p1', 'r1', 1, "SELECT 'a;b;c' AS txt");
         expect($litRes['rows'][0]['txt'])->toBe('a;b;c');
 
+        // Semicolon inside nested PostgreSQL block comments is allowed.
+        $nestedCommentRes = $workspace->execute('t1', 'p1', 'r1', 1, 'SELECT /* outer /* inner ; */ still comment ; */ 42 AS num');
+        expect((int) $nestedCommentRes['rows'][0]['num'])->toBe(42);
+
         // Default read_only blocks DDL/DML at PostgreSQL level (SQLSTATE 25006).
         expect(fn () => $workspace->execute('t1', 'p1', 'r1', 1, 'CREATE TABLE nope (id INT)'))
             ->toThrow(StudioSqlException::class);

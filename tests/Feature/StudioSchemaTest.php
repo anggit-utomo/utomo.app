@@ -85,8 +85,10 @@ it('previews FK and view dependencies, defaults to RESTRICT, and blocks unconfir
         $dropped = $schemaMgr->dropTable('t1', 'p1', 'r1', 1, 'public', 'standalone');
         expect($dropped['dropped'])->toBeTrue()
             ->and($dropped['mode'])->toBe('restrict')
-            ->and($recorded)->toHaveCount(1)
-            ->and($recorded[0]['action'])->toBe('studio.schema.drop_table');
+            ->and($recorded)->toHaveCount(2)
+            ->and($recorded[0]['outcome'])->toBe('failed')
+            ->and($recorded[1]['outcome'])->toBe('succeeded')
+            ->and($recorded[1]['action'])->toBe('studio.schema.drop_table');
     } finally {
         try {
             $driver->deprovision($dbName, $roleName);

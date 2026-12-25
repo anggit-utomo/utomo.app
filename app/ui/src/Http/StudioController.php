@@ -6,6 +6,7 @@ namespace App\Ui\Http;
 
 use App\Identity\Contract\AuthServiceInterface;
 use App\Provisioning\Contract\StudioLimitsResolverInterface;
+use App\Provisioning\Enum\DatabaseResourceStatus;
 use App\StudioData\Contract\DataBrowserInterface;
 use App\StudioExplorer\Contract\SchemaExplorerInterface;
 use App\StudioInsights\Contract\InsightsReaderInterface;
@@ -50,6 +51,11 @@ class StudioController
         }
         if (isset($ctx['error'])) {
             return Response::json(['error' => $ctx['error']], 404);
+        }
+        if ($ctx['status'] !== DatabaseResourceStatus::Ready->value) {
+            return Response::json([
+                'error' => sprintf('Database Studio is unavailable while resource status is "%s".', $ctx['status']),
+            ], 409);
         }
 
         $limits = $this->limitsResolver->resolveForTenant($ctx['tenant_id']);
@@ -136,6 +142,8 @@ class StudioController
         #[FromQuery] string $table,
         #[FromQuery] int $limit = 50,
         #[FromQuery] int $offset = 0,
+        #[FromQuery] ?string $orderBy = null,
+        #[FromQuery] string $direction = 'asc',
     ): Response {
         return $this->executeScoped($id, fn (array $ctx): array => $this->dataBrowser->browseRows(
             $ctx['tenant_id'],
@@ -146,6 +154,74 @@ class StudioController
             $table,
             $limit,
             $offset,
+            $orderBy,
+            $direction,
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $values
+     */
+    #[Post('/databases/{id}/studio/data/insert', name: 'studio.data.insert')]
+    public function insertRow(
+        string $id,
+        #[FromBody] string $schema,
+        #[FromBody] string $table,
+        #[FromBody] array $values,
+    ): Response {
+        return $this->executeScoped($id, fn (array $ctx): array => $this->dataBrowser->insertRow(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+            $values,
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $keyValues
+     * @param array<string, mixed> $changes
+     */
+    #[Post('/databases/{id}/studio/data/update', name: 'studio.data.update')]
+    public function updateRow(
+        string $id,
+        #[FromBody] string $schema,
+        #[FromBody] string $table,
+        #[FromBody] array $keyValues,
+        #[FromBody] array $changes,
+    ): Response {
+        return $this->executeScoped($id, fn (array $ctx): array => $this->dataBrowser->updateRow(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+            $keyValues,
+            $changes,
+        ));
+    }
+
+    /**
+     * @param array<string, mixed> $keyValues
+     */
+    #[Post('/databases/{id}/studio/data/delete', name: 'studio.data.delete')]
+    public function deleteRow(
+        string $id,
+        #[FromBody] string $schema,
+        #[FromBody] string $table,
+        #[FromBody] array $keyValues,
+    ): Response {
+        return $this->executeScoped($id, fn (array $ctx): array => $this->dataBrowser->deleteRow(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+            $keyValues,
         ));
     }
 

@@ -18,7 +18,7 @@ class SingleStatementSqlGuard
         $inSingle = false;
         $inDouble = false;
         $inLineComment = false;
-        $inBlockComment = false;
+        $blockCommentDepth = 0;
         $dollarTag = null;
         $seenSemicolon = false;
 
@@ -33,9 +33,12 @@ class SingleStatementSqlGuard
                 continue;
             }
 
-            if ($inBlockComment) {
-                if ($ch === '*' && $next === '/') {
-                    $inBlockComment = false;
+            if ($blockCommentDepth > 0) {
+                if ($ch === '/' && $next === '*') {
+                    $blockCommentDepth++;
+                    $i++;
+                } elseif ($ch === '*' && $next === '/') {
+                    $blockCommentDepth--;
                     $i++;
                 }
                 continue;
@@ -74,7 +77,7 @@ class SingleStatementSqlGuard
                     continue;
                 }
                 if ($ch === '/' && $next === '*') {
-                    $inBlockComment = true;
+                    $blockCommentDepth = 1;
                     $i++;
                     continue;
                 }
@@ -89,7 +92,7 @@ class SingleStatementSqlGuard
             }
 
             if ($ch === '/' && $next === '*') {
-                $inBlockComment = true;
+                $blockCommentDepth = 1;
                 $i++;
                 continue;
             }

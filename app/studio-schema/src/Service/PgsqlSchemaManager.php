@@ -62,33 +62,52 @@ class PgsqlSchemaManager implements SchemaManagerInterface
 
         $mode = $cascade ? 'cascade' : 'restrict';
 
-        $this->connectionManager->withTenantConnection(
-            $tenantId,
-            $principalId,
-            $databaseResourceId,
-            $generation,
-            function (PDO $pdo) use ($schema, $table, $cascade): void {
-                if (!$cascade) {
-                    $preview = $this->inspectDependencies($pdo, $schema, $table);
-                    if ($preview['has_dependencies']) {
-                        throw StudioSchemaException::dependenciesBlockDrop(
-                            $schema,
-                            $table,
-                            count($preview['referencing_foreign_keys']),
-                            count($preview['referencing_views']),
-                        );
+        try {
+            $this->connectionManager->withTenantConnection(
+                $tenantId,
+                $principalId,
+                $databaseResourceId,
+                $generation,
+                function (PDO $pdo) use ($schema, $table, $cascade): void {
+                    if (!$cascade) {
+                        $preview = $this->inspectDependencies($pdo, $schema, $table);
+                        if ($preview['has_dependencies']) {
+                            throw StudioSchemaException::dependenciesBlockDrop(
+                                $schema,
+                                $table,
+                                count($preview['referencing_foreign_keys']),
+                                count($preview['referencing_views']),
+                            );
+                        }
                     }
-                }
 
-                $sql = sprintf(
-                    'DROP TABLE "%s"."%s" %s',
-                    $schema,
-                    $table,
-                    $cascade ? 'CASCADE' : 'RESTRICT',
-                );
-                $pdo->exec($sql);
-            },
-        );
+                    $sql = sprintf(
+                        'DROP TABLE "%s"."%s" %s',
+                        $schema,
+                        $table,
+                        $cascade ? 'CASCADE' : 'RESTRICT',
+                    );
+                    $pdo->exec($sql);
+                },
+            );
+        } catch (\Throwable $exception) {
+            $this->auditLogger->record(
+                id: Uuid::v4(),
+                tenantId: $tenantId,
+                principalId: $principalId,
+                action: 'studio.schema.drop_table',
+                targetType: 'database_resource',
+                targetId: $databaseResourceId,
+                targetGeneration: $generation,
+                outcome: 'failed',
+                metadata: [
+                    'resource_id' => $databaseResourceId,
+                    'generation' => $generation,
+                    'mode' => $mode,
+                ],
+            );
+            throw $exception;
+        }
 
         $this->auditLogger->record(
             id: Uuid::v4(),

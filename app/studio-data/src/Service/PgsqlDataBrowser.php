@@ -116,25 +116,30 @@ class PgsqlDataBrowser implements DataBrowserInterface
         }
 
         /** @var int $affected */
-        $affected = $this->connectionManager->withTenantConnection(
-            $tenantId,
-            $principalId,
-            $databaseResourceId,
-            $generation,
-            static function (PDO $pdo) use ($schema, $table, $values, $cols): int {
-                $quotedCols = implode(', ', array_map(static fn (string $c): string => '"' . $c . '"', $cols));
-                $placeholders = implode(', ', array_map(static fn (int $i): string => ':v' . $i, array_keys($cols)));
-                $stmt = $pdo->prepare(sprintf('INSERT INTO "%s"."%s" (%s) VALUES (%s)', $schema, $table, $quotedCols, $placeholders));
-                $idx = 0;
-                foreach ($values as $value) {
-                    $stmt->bindValue(':v' . $idx, $value);
-                    $idx++;
-                }
-                $stmt->execute();
+        try {
+            $affected = $this->connectionManager->withTenantConnection(
+                $tenantId,
+                $principalId,
+                $databaseResourceId,
+                $generation,
+                static function (PDO $pdo) use ($schema, $table, $values, $cols): int {
+                    $quotedCols = implode(', ', array_map(static fn (string $c): string => '"' . $c . '"', $cols));
+                    $placeholders = implode(', ', array_map(static fn (int $i): string => ':v' . $i, array_keys($cols)));
+                    $stmt = $pdo->prepare(sprintf('INSERT INTO "%s"."%s" (%s) VALUES (%s)', $schema, $table, $quotedCols, $placeholders));
+                    $idx = 0;
+                    foreach ($values as $value) {
+                        $stmt->bindValue(':v' . $idx, $value);
+                        $idx++;
+                    }
+                    $stmt->execute();
 
-                return $stmt->rowCount();
-            },
-        );
+                    return $stmt->rowCount();
+                },
+            );
+        } catch (\Throwable $exception) {
+            $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.insert', 0, 'failed');
+            throw $exception;
+        }
 
         $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.insert', $affected);
 

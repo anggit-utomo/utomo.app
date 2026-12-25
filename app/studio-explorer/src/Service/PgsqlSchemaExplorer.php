@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace App\StudioExplorer\Service;
 
+use App\Audit\Contract\AuditLoggerInterface;
 use App\Provisioning\Contract\StudioConnectionManagerInterface;
 use App\Provisioning\Support\PgsqlIdentifierGuard;
+use App\Provisioning\Support\Uuid;
 use App\StudioExplorer\Contract\SchemaExplorerInterface;
 use App\StudioExplorer\Exception\StudioExplorerException;
 use InvalidArgumentException;
 use PDO;
+use Throwable;
 
 class PgsqlSchemaExplorer implements SchemaExplorerInterface
 {
     public function __construct(
         private readonly StudioConnectionManagerInterface $connectionManager,
+        private readonly ?AuditLoggerInterface $auditLogger = null,
     ) {}
 
     public function listSchemas(
@@ -55,10 +59,16 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         int $generation,
         string $schema = 'public',
     ): array {
-        $this->assertAllowedSchema($schema);
+        try {
+            $this->assertAllowedSchema($schema);
+        } catch (StudioExplorerException $exception) {
+            $this->recordAudit($tenantId, $principalId, $databaseResourceId, $generation, 'studio.explorer.list_objects', 'denied');
+            throw $exception;
+        }
 
         /** @var list<array{name: string, type: string}> $objects */
-        $objects = $this->connectionManager->withTenantConnection(
+        try {
+            $objects = $this->connectionManager->withTenantConnection(
             $tenantId,
             $principalId,
             $databaseResourceId,
@@ -93,6 +103,10 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
                 return $rows;
             },
         );
+        } catch (Throwable $exception) {
+            $this->recordAudit($tenantId, $principalId, $databaseResourceId, $generation, 'studio.explorer.list_objects', 'failed');
+            throw $exception;
+        }
 
         return $objects;
     }
@@ -105,8 +119,13 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         string $schema,
         string $table,
     ): array {
-        $this->assertAllowedSchema($schema);
-        $this->assertValidIdentifier($table);
+        try {
+            $this->assertAllowedSchema($schema);
+            $this->assertValidIdentifier($table);
+        } catch (StudioExplorerException $exception) {
+            $this->recordAudit($tenantId, $principalId, $databaseResourceId, $generation, 'studio.explorer.describe_table', 'denied');
+            throw $exception;
+        }
 
         /** @var array{schema: string, table: string, columns: list<array{name: string, data_type: string, nullable: bool, default: ?string, is_primary_key: bool}>, indexes: list<array{name: string, is_unique: bool, is_primary: bool, columns: list<string>}>, constraints: list<array{name: string, type: string, definition: string}>} $result */
         $result = $this->connectionManager->withTenantConnection(
@@ -232,5 +251,33 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
         } catch (InvalidArgumentException) {
             throw StudioExplorerException::invalidIdentifier($identifier);
         }
+    }
+
+    private function recordAudit(
+        string $tenantId,
+        string $principalId,
+        string $resourceId,
+        int $generation,
+        string $action,
+        string $outcome,
+    ): void {
+        if ($this->auditLogger === null) {
+            return;
+        }
+
+        $this->auditLogger->record(
+            id: Uuid::v4(),
+            tenantId: $tenantId,
+            principalId: $principalId,
+            action: $action,
+            targetType: 'database_resource',
+            targetId: $resourceId,
+            targetGeneration: $generation,
+            outcome: $outcome,
+            metadata: [
+                'resource_id' => $resourceId,
+                'generation' => $generation,
+            ],
+        );
     }
 }
