@@ -7,9 +7,11 @@ namespace App\StudioSql\Service;
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Provisioning\Contract\StudioConnectionManagerInterface;
 use App\Provisioning\Contract\StudioLimitsResolverInterface;
+use App\Provisioning\Support\Uuid;
 use App\StudioSql\Contract\SqlWorkspaceInterface;
 use App\StudioSql\Enum\SqlExecutionMode;
 use App\StudioSql\Exception\StudioSqlException;
+use App\StudioSql\Support\SingleStatementSqlGuard;
 use PDO;
 use PDOException;
 use Throwable;
@@ -35,7 +37,7 @@ class PgsqlSqlWorkspace implements SqlWorkspaceInterface
             throw StudioSqlException::emptyStatement();
         }
 
-        $statement = $this->assertSingleStatement($trimmed);
+        $statement = SingleStatementSqlGuard::assertSingleStatement($trimmed);
         $statementSha256 = hash('sha256', $statement);
         $limits = $this->limitsResolver->resolveForTenant($tenantId);
         $startedAt = hrtime(true);
@@ -132,117 +134,6 @@ class PgsqlSqlWorkspace implements SqlWorkspaceInterface
         ];
     }
 
-    /**
-     * Rejects inputs containing more than one top-level SQL statement, ignoring semicolons
-     * inside quoted literals, identifiers, comments, or dollar-quoted blocks.
-     */
-    private function assertSingleStatement(string $sql): string
-    {
-        $length = strlen($sql);
-        $inSingle = false;
-        $inDouble = false;
-        $inLineComment = false;
-        $inBlockComment = false;
-        $dollarTag = null;
-        $seenSemicolon = false;
-
-        for ($i = 0; $i < $length; $i++) {
-            $ch = $sql[$i];
-            $next = $i + 1 < $length ? $sql[$i + 1] : '';
-
-            if ($inLineComment) {
-                if ($ch === "\n") {
-                    $inLineComment = false;
-                }
-                continue;
-            }
-
-            if ($inBlockComment) {
-                if ($ch === '*' && $next === '/') {
-                    $inBlockComment = false;
-                    $i++;
-                }
-                continue;
-            }
-
-            if ($dollarTag !== null) {
-                if ($ch === '$' && substr($sql, $i, strlen($dollarTag)) === $dollarTag) {
-                    $i += strlen($dollarTag) - 1;
-                    $dollarTag = null;
-                }
-                continue;
-            }
-
-            if ($inSingle) {
-                if ($ch === "'" && $next === "'") {
-                    $i++;
-                } elseif ($ch === "'") {
-                    $inSingle = false;
-                }
-                continue;
-            }
-
-            if ($inDouble) {
-                if ($ch === '"' && $next === '"') {
-                    $i++;
-                } elseif ($ch === '"') {
-                    $inDouble = false;
-                }
-                continue;
-            }
-
-            if ($seenSemicolon && !ctype_space($ch)) {
-                // Allow trailing line/block comments after a single semicolon.
-                if ($ch === '-' && $next === '-') {
-                    $inLineComment = true;
-                    $i++;
-                    continue;
-                }
-                if ($ch === '/' && $next === '*') {
-                    $inBlockComment = true;
-                    $i++;
-                    continue;
-                }
-
-                throw StudioSqlException::multiStatementDenied();
-            }
-
-            if ($ch === '-' && $next === '-') {
-                $inLineComment = true;
-                $i++;
-                continue;
-            }
-
-            if ($ch === '/' && $next === '*') {
-                $inBlockComment = true;
-                $i++;
-                continue;
-            }
-
-            if ($ch === "'") {
-                $inSingle = true;
-                continue;
-            }
-
-            if ($ch === '"') {
-                $inDouble = true;
-                continue;
-            }
-
-            if ($ch === '$' && preg_match('/^\$[a-zA-Z_0-9]*\$/', substr($sql, $i), $m) === 1) {
-                $dollarTag = $m[0];
-                $i += strlen($dollarTag) - 1;
-                continue;
-            }
-
-            if ($ch === ';') {
-                $seenSemicolon = true;
-            }
-        }
-
-        return $sql;
-    }
-
     private function recordAudit(
         string $tenantId,
         string $principalId,
@@ -255,7 +146,7 @@ class PgsqlSqlWorkspace implements SqlWorkspaceInterface
         string $outcome,
     ): void {
         $this->auditLogger->record(
-            id: self::uuidV4(),
+            id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $principalId,
             action: 'studio.sql.execute',
@@ -272,14 +163,5 @@ class PgsqlSqlWorkspace implements SqlWorkspaceInterface
                 'row_count' => $rowCount,
             ],
         );
-    }
-
-    private static function uuidV4(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

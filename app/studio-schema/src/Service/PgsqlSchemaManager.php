@@ -6,17 +6,15 @@ namespace App\StudioSchema\Service;
 
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Provisioning\Contract\StudioConnectionManagerInterface;
+use App\Provisioning\Support\PgsqlIdentifierGuard;
+use App\Provisioning\Support\Uuid;
 use App\StudioSchema\Contract\SchemaManagerInterface;
 use App\StudioSchema\Exception\StudioSchemaException;
+use InvalidArgumentException;
 use PDO;
 
 class PgsqlSchemaManager implements SchemaManagerInterface
 {
-    private const string IDENTIFIER_PATTERN = '/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/';
-
-    /** @var list<string> */
-    private const array BLOCKED_SCHEMAS = ['pg_catalog', 'information_schema', 'pg_toast'];
-
     public function __construct(
         private readonly StudioConnectionManagerInterface $connectionManager,
         private readonly AuditLoggerInterface $auditLogger,
@@ -93,7 +91,7 @@ class PgsqlSchemaManager implements SchemaManagerInterface
         );
 
         $this->auditLogger->record(
-            id: self::uuidV4(),
+            id: Uuid::v4(),
             tenantId: $tenantId,
             principalId: $principalId,
             action: 'studio.schema.drop_table',
@@ -186,26 +184,19 @@ class PgsqlSchemaManager implements SchemaManagerInterface
 
     private function assertAllowedSchema(string $schema): void
     {
-        $this->assertValidIdentifier($schema);
-        $lower = strtolower($schema);
-        if (in_array($lower, self::BLOCKED_SCHEMAS, true) || str_starts_with($lower, 'pg_temp_') || str_starts_with($lower, 'pg_toast_temp_')) {
+        try {
+            PgsqlIdentifierGuard::assertAllowedSchema($schema);
+        } catch (InvalidArgumentException) {
             throw StudioSchemaException::invalidIdentifier($schema);
         }
     }
 
     private function assertValidIdentifier(string $identifier): void
     {
-        if (preg_match(self::IDENTIFIER_PATTERN, $identifier) !== 1) {
+        try {
+            PgsqlIdentifierGuard::assertValidIdentifier($identifier);
+        } catch (InvalidArgumentException) {
             throw StudioSchemaException::invalidIdentifier($identifier);
         }
-    }
-
-    private static function uuidV4(): string
-    {
-        $bytes = random_bytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 0x0f) | 0x40);
-        $bytes[8] = chr((ord($bytes[8]) & 0x3f) | 0x80);
-
-        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($bytes), 4));
     }
 }

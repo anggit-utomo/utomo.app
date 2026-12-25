@@ -5,21 +5,14 @@ declare(strict_types=1);
 namespace App\StudioExplorer\Service;
 
 use App\Provisioning\Contract\StudioConnectionManagerInterface;
+use App\Provisioning\Support\PgsqlIdentifierGuard;
 use App\StudioExplorer\Contract\SchemaExplorerInterface;
 use App\StudioExplorer\Exception\StudioExplorerException;
+use InvalidArgumentException;
 use PDO;
 
 class PgsqlSchemaExplorer implements SchemaExplorerInterface
 {
-    private const string IDENTIFIER_PATTERN = '/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/';
-
-    /** @var list<string> */
-    private const array BLOCKED_SCHEMAS = [
-        'pg_catalog',
-        'information_schema',
-        'pg_toast',
-    ];
-
     public function __construct(
         private readonly StudioConnectionManagerInterface $connectionManager,
     ) {}
@@ -172,17 +165,11 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
                 $idxStmt->execute(['schema' => $schema, 'table' => $table]);
                 $indexes = array_map(
                     static function (array $row): array {
-                        $rawCols = trim((string) ($row['columns'] ?? '{}'), '{}');
-                        $cols = $rawCols === '' ? [] : array_map(
-                            static fn (string $c): string => trim($c, '"'),
-                            explode(',', $rawCols),
-                        );
-
                         return [
                             'name' => (string) $row['name'],
                             'is_unique' => (bool) $row['is_unique'],
                             'is_primary' => (bool) $row['is_primary'],
-                            'columns' => array_values($cols),
+                            'columns' => PgsqlIdentifierGuard::parseTextArray($row['columns'] ?? null),
                         ];
                     },
                     $idxStmt->fetchAll(PDO::FETCH_ASSOC),
@@ -229,16 +216,20 @@ class PgsqlSchemaExplorer implements SchemaExplorerInterface
 
     private function assertAllowedSchema(string $schema): void
     {
-        $this->assertValidIdentifier($schema);
-        $lower = strtolower($schema);
-        if (in_array($lower, self::BLOCKED_SCHEMAS, true) || str_starts_with($lower, 'pg_temp_') || str_starts_with($lower, 'pg_toast_temp_')) {
-            throw StudioExplorerException::systemSchemaDenied($schema);
+        try {
+            PgsqlIdentifierGuard::assertAllowedSchema($schema);
+        } catch (InvalidArgumentException $exception) {
+            throw str_contains($exception->getMessage(), 'System schema')
+                ? StudioExplorerException::systemSchemaDenied($schema)
+                : StudioExplorerException::invalidIdentifier($schema);
         }
     }
 
     private function assertValidIdentifier(string $identifier): void
     {
-        if (preg_match(self::IDENTIFIER_PATTERN, $identifier) !== 1) {
+        try {
+            PgsqlIdentifierGuard::assertValidIdentifier($identifier);
+        } catch (InvalidArgumentException) {
             throw StudioExplorerException::invalidIdentifier($identifier);
         }
     }

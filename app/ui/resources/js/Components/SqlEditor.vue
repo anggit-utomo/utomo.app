@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { sql, PostgreSQL } from '@codemirror/lang-sql'
-import { EditorState } from '@codemirror/state'
+import { Compartment, EditorState } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { basicSetup } from 'codemirror'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -16,6 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
+const editableCompartment = new Compartment()
 let view: EditorView | null = null
 
 const vegaTheme = EditorView.theme({
@@ -67,7 +68,7 @@ onMounted(() => {
           emit('update:modelValue', update.state.doc.toString())
         }
       }),
-      EditorView.editable.of(!props.disabled),
+      editableCompartment.of(EditorView.editable.of(!props.disabled)),
     ],
   })
 
@@ -84,6 +85,16 @@ watch(
         changes: { from: 0, to: current.length, insert: next },
       })
     }
+  },
+)
+
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (!view) return
+    view.dispatch({
+      effects: editableCompartment.reconfigure(EditorView.editable.of(!disabled)),
+    })
   },
 )
 

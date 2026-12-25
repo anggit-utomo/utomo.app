@@ -70,69 +70,43 @@ class StudioController
     #[Get('/databases/{id}/studio/explorer/schemas', name: 'studio.explorer.schemas')]
     public function schemas(string $id): Response
     {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json([
-                'schemas' => $this->explorer->listSchemas($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation']),
-            ]);
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => [
+            'schemas' => $this->explorer->listSchemas($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation']),
+        ]);
     }
 
     #[Get('/databases/{id}/studio/explorer/objects', name: 'studio.explorer.objects')]
     public function objects(string $id, #[FromQuery] string $schema = 'public'): Response
     {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json([
-                'objects' => $this->explorer->listObjects($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation'], $schema),
-            ]);
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => [
+            'objects' => $this->explorer->listObjects($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation'], $schema),
+        ]);
     }
 
     #[Get('/databases/{id}/studio/explorer/describe', name: 'studio.explorer.describe')]
     public function describe(string $id, #[FromQuery] string $schema, #[FromQuery] string $table): Response
     {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json(
-                $this->explorer->describeTable($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation'], $schema, $table),
-            );
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => $this->explorer->describeTable(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+        ));
     }
 
     #[Get('/databases/{id}/studio/schema/preview-drop', name: 'studio.schema.preview_drop')]
     public function previewDrop(string $id, #[FromQuery] string $schema, #[FromQuery] string $table): Response
     {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json(
-                $this->schemaManager->previewDropTable($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation'], $schema, $table),
-            );
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => $this->schemaManager->previewDropTable(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+        ));
     }
 
     #[Post('/databases/{id}/studio/schema/drop', name: 'studio.schema.drop')]
@@ -143,27 +117,16 @@ class StudioController
         #[FromBody] bool $cascade = false,
         #[FromBody] bool $confirmedCascade = false,
     ): Response {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json(
-                $this->schemaManager->dropTable(
-                    $ctx['tenant_id'],
-                    $ctx['principal_id'],
-                    $ctx['resource_id'],
-                    $ctx['generation'],
-                    $schema,
-                    $table,
-                    $cascade,
-                    $confirmedCascade,
-                ),
-            );
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => $this->schemaManager->dropTable(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+            $cascade,
+            $confirmedCascade,
+        ));
     }
 
     #[Get('/databases/{id}/studio/data/rows', name: 'studio.data.rows')]
@@ -174,27 +137,16 @@ class StudioController
         #[FromQuery] int $limit = 50,
         #[FromQuery] int $offset = 0,
     ): Response {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json(
-                $this->dataBrowser->browseRows(
-                    $ctx['tenant_id'],
-                    $ctx['principal_id'],
-                    $ctx['resource_id'],
-                    $ctx['generation'],
-                    $schema,
-                    $table,
-                    $limit,
-                    $offset,
-                ),
-            );
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => $this->dataBrowser->browseRows(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $schema,
+            $table,
+            $limit,
+            $offset,
+        ));
     }
 
     #[Post('/databases/{id}/studio/sql/execute', name: 'studio.sql.execute')]
@@ -203,39 +155,39 @@ class StudioController
         #[FromBody] string $sql,
         #[FromBody] SqlExecutionMode $mode = SqlExecutionMode::ReadOnly,
     ): Response {
-        $ctx = $this->resolveContext($id);
-        if ($ctx === null || isset($ctx['error'])) {
-            return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
-        }
-
-        try {
-            return Response::json(
-                $this->sqlWorkspace->execute(
-                    $ctx['tenant_id'],
-                    $ctx['principal_id'],
-                    $ctx['resource_id'],
-                    $ctx['generation'],
-                    $sql,
-                    $mode,
-                ),
-            );
-        } catch (MarkoException $exception) {
-            return Response::json(['error' => $exception->getMessage()], 422);
-        }
+        return $this->executeScoped($id, fn (array $ctx): array => $this->sqlWorkspace->execute(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+            $sql,
+            $mode,
+        ));
     }
 
     #[Get('/databases/{id}/studio/insights', name: 'studio.insights')]
     public function insights(string $id): Response
     {
-        $ctx = $this->resolveContext($id);
+        return $this->executeScoped($id, fn (array $ctx): array => $this->insights->readInsights(
+            $ctx['tenant_id'],
+            $ctx['principal_id'],
+            $ctx['resource_id'],
+            $ctx['generation'],
+        ));
+    }
+
+    /**
+     * @param callable(array{principal_id: string, tenant_id: string, resource_id: string, logical_name: string, generation: int, status: string}): array<string, mixed> $operation
+     */
+    private function executeScoped(string $resourceId, callable $operation): Response
+    {
+        $ctx = $this->resolveContext($resourceId);
         if ($ctx === null || isset($ctx['error'])) {
             return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
         }
 
         try {
-            return Response::json(
-                $this->insights->readInsights($ctx['tenant_id'], $ctx['principal_id'], $ctx['resource_id'], $ctx['generation']),
-            );
+            return Response::json($operation($ctx));
         } catch (MarkoException $exception) {
             return Response::json(['error' => $exception->getMessage()], 422);
         }

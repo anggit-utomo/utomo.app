@@ -1,9 +1,22 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
-import AppLayout from '../Layouts/AppLayout.vue'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
+import AppLayout from '../Layouts/AppLayout.vue'
 
 interface BadgeMeta {
   key: string
@@ -125,159 +138,157 @@ const revokeCredential = async (db: DatabaseItem): Promise<void> => {
   <AppLayout active-nav="dashboard" :plan-label="planLabel">
     <div class="flex flex-col gap-6">
       <!-- Unverified Email Banner -->
-      <section v-if="!props.emailVerified" role="status" class="rounded-[8px] bg-[var(--vega-warning-bg)] p-4">
-        <p class="text-[13px] text-[var(--vega-warning-fg)]">
+      <Alert v-if="!props.emailVerified">
+        <AlertDescription>
           Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 50 slot.
-        </p>
-      </section>
+        </AlertDescription>
+      </Alert>
 
-      <p v-if="feedback" role="status" class="vega-surface p-3 text-[13px] text-[var(--foreground)]">
-        {{ feedback }}
-      </p>
+      <Alert v-if="feedback">
+        <AlertDescription>{{ feedback }}</AlertDescription>
+      </Alert>
 
       <!-- Founding 50 Banner -->
-      <section v-if="props.founding50" class="vega-surface flex flex-wrap items-center justify-between gap-4 p-6">
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center gap-2">
-            <h2 class="text-[16px]">Founding 50 · Slot #{{ props.founding50.slot_number }}</h2>
-            <StatusBadge :badge="props.founding50.badge" />
+      <Card v-if="props.founding50">
+        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+          <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-2">
+              <CardTitle class="text-base">Founding 50 · Slot #{{ props.founding50.slot_number }}</CardTitle>
+              <StatusBadge :badge="props.founding50.badge" />
+            </div>
+            <CardDescription>
+              6 free Pro months start only on your first verified usable database resource. No automatic paid conversion.
+            </CardDescription>
           </div>
-          <p class="text-[13px] text-[var(--muted-foreground)]">
-            6 free Pro months start only on your first verified usable database resource. No automatic paid conversion.
-          </p>
-        </div>
-      </section>
-      <section v-else class="vega-surface flex flex-wrap items-center justify-between gap-4 p-6">
-        <div class="flex flex-col gap-1">
-          <h2 class="text-[16px]">Founding 50</h2>
-          <p class="text-[13px] text-[var(--muted-foreground)]">
-            Claim one reserved slot (6 free Pro months starting on your first verified usable database).
-          </p>
-        </div>
-        <button
-          type="button"
-          class="vega-btn-primary"
-          :disabled="!props.emailVerified"
-          @click="claimFounding50"
-        >
-          Claim Founding 50 slot
-        </button>
-      </section>
+        </CardHeader>
+      </Card>
+      <Card v-else>
+        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4 space-y-0">
+          <div class="flex flex-col gap-1">
+            <CardTitle class="text-base">Founding 50</CardTitle>
+            <CardDescription>
+              Claim one reserved slot (6 free Pro months starting on your first verified usable database).
+            </CardDescription>
+          </div>
+          <Button :disabled="!props.emailVerified" @click="claimFounding50">
+            Claim Founding 50 slot
+          </Button>
+        </CardHeader>
+      </Card>
 
       <!-- Provision Database Form -->
-      <section class="vega-surface flex flex-col gap-4 p-6">
-        <div class="flex flex-col gap-1">
-          <h2 class="text-[16px]">Provision PostgreSQL database</h2>
-          <p class="text-[13px] text-[var(--muted-foreground)]">
+      <Card>
+        <CardHeader>
+          <CardTitle class="text-base">Provision PostgreSQL database</CardTitle>
+          <CardDescription>
             Requests are accepted asynchronously (202 Accepted) with Idempotency-Key protection.
-          </p>
-        </div>
-        <form class="flex flex-wrap items-end gap-3" @submit.prevent="provisionDatabase">
-          <div class="flex min-w-[240px] flex-1 flex-col gap-1.5">
-            <label for="logical-name" class="text-[13px] text-[var(--foreground)]">Logical name</label>
-            <input
-              id="logical-name"
-              v-model="logicalName"
-              type="text"
-              required
-              placeholder="app-db"
-              class="field-surface w-full rounded-[6px] px-3 py-2 text-[13px]"
-            />
-          </div>
-          <button type="submit" class="vega-btn-primary">
-            Create database
-          </button>
-        </form>
-      </section>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form class="flex flex-wrap items-end gap-3" @submit.prevent="provisionDatabase">
+            <div class="flex min-w-[240px] flex-1 flex-col gap-1.5">
+              <Label for="logical-name">Logical name</Label>
+              <Input id="logical-name" v-model="logicalName" type="text" required placeholder="app-db" />
+            </div>
+            <Button type="submit">Create database</Button>
+          </form>
+        </CardContent>
+      </Card>
 
       <!-- Database Resources Table -->
-      <section id="databases" class="vega-surface flex flex-col gap-4 p-6">
-        <h2 class="text-[16px]">Databases</h2>
-        <div class="overflow-x-auto rounded-[8px] shadow-table">
-          <table class="w-full border-collapse text-left text-[13px]">
-            <thead class="bg-[var(--muted)] text-[11px] text-[var(--muted-foreground)]">
-              <tr>
-                <th class="px-3 py-2">Name</th>
-                <th class="px-3 py-2">Generation</th>
-                <th class="px-3 py-2">Status</th>
-                <th class="px-3 py-2">Activation</th>
-                <th class="px-3 py-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="db in props.databases" :key="db.id" class="border-t border-[var(--border)]">
-                <td class="px-3 py-3 font-mono text-[12px]">{{ db.logical_name }}</td>
-                <td class="px-3 py-3 tabular-nums text-[var(--muted-foreground)]">g{{ db.generation }}</td>
-                <td class="px-3 py-3">
-                  <StatusBadge :badge="db.badge" />
-                </td>
-                <td class="px-3 py-3">
-                  <StatusBadge
-                    :badge="
-                      db.activated
-                        ? { key: 'activated', label: 'Activated', tone: 'positive', description: 'External connection observed.' }
-                        : { key: 'pending', label: 'Pending', tone: 'neutral', description: 'Awaiting first external connection.' }
-                    "
-                  />
-                </td>
-                <td class="px-3 py-3">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Link
-                      v-if="db.status === 'ready'"
-                      :href="`/databases/${db.id}/studio`"
-                      class="vega-btn-primary px-2.5 py-1 text-[12px]"
-                    >
-                      Open Studio
-                    </Link>
-                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-[12px]" @click="rotateCredential(db)">
-                      Rotate
-                    </button>
-                    <button type="button" class="vega-btn-secondary px-2.5 py-1 text-[12px]" @click="revokeCredential(db)">
-                      Revoke
-                    </button>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="props.databases.length === 0">
-                <td colspan="5" class="px-3 py-6 text-center text-[var(--muted-foreground)]">No databases provisioned yet.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+      <Card id="databases">
+        <CardHeader>
+          <CardTitle class="text-base">Databases</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div class="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Generation</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Activation</TableHead>
+                  <TableHead>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="db in props.databases" :key="db.id">
+                  <TableCell class="font-mono text-xs">{{ db.logical_name }}</TableCell>
+                  <TableCell class="tabular-nums text-muted-foreground">g{{ db.generation }}</TableCell>
+                  <TableCell>
+                    <StatusBadge :badge="db.badge" />
+                  </TableCell>
+                  <TableCell>
+                    <StatusBadge
+                      :badge="
+                        db.activated
+                          ? { key: 'activated', label: 'Activated', tone: 'positive', description: 'External connection observed.' }
+                          : { key: 'pending', label: 'Pending', tone: 'neutral', description: 'Awaiting first external connection.' }
+                      "
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <Button v-if="db.status === 'ready'" as-child size="sm">
+                        <Link :href="`/databases/${db.id}/studio`">Open Studio</Link>
+                      </Button>
+                      <Button variant="outline" size="sm" @click="rotateCredential(db)">
+                        Rotate
+                      </Button>
+                      <Button variant="outline" size="sm" @click="revokeCredential(db)">
+                        Revoke
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+                <TableRow v-if="props.databases.length === 0">
+                  <TableCell colspan="5" class="py-6 text-center text-muted-foreground">
+                    No databases provisioned yet.
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
 
       <!-- Redacted Audit Events -->
-      <section id="activity" class="vega-surface flex flex-col gap-4 p-6">
-        <div class="flex flex-col gap-1">
-          <h2 class="text-[16px]">Redacted audit events</h2>
-          <p class="text-[13px] text-[var(--muted-foreground)]">
+      <Card id="activity">
+        <CardHeader>
+          <CardTitle class="text-base">Redacted audit events</CardTitle>
+          <CardDescription>
             Append-only record of control-plane events. Passwords, SQL, and row data are never stored.
-          </p>
-        </div>
-        <div class="overflow-x-auto rounded-[8px] shadow-table">
-          <table class="w-full border-collapse text-left text-[13px]">
-            <thead class="bg-[var(--muted)] text-[11px] text-[var(--muted-foreground)]">
-              <tr>
-                <th class="px-3 py-2">Action</th>
-                <th class="px-3 py-2">Target</th>
-                <th class="px-3 py-2">Outcome</th>
-                <th class="px-3 py-2">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="event in props.auditEvents" :key="event.id" class="border-t border-[var(--border)]">
-                <td class="px-3 py-2.5 font-mono text-[12px]">{{ event.action }}</td>
-                <td class="px-3 py-2.5 text-[var(--muted-foreground)]">{{ event.target_type }}</td>
-                <td class="px-3 py-2.5 text-[var(--muted-foreground)]">{{ event.outcome }}</td>
-                <td class="px-3 py-2.5 tabular-nums text-[var(--muted-foreground)]">{{ event.created_at }}</td>
-              </tr>
-              <tr v-if="props.auditEvents.length === 0">
-                <td colspan="4" class="px-3 py-6 text-center text-[var(--muted-foreground)]">No audit events recorded yet.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div class="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Target</TableHead>
+                  <TableHead>Outcome</TableHead>
+                  <TableHead>Timestamp</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="event in props.auditEvents" :key="event.id">
+                  <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
+                  <TableCell class="text-muted-foreground">{{ event.target_type }}</TableCell>
+                  <TableCell class="text-muted-foreground">{{ event.outcome }}</TableCell>
+                  <TableCell class="tabular-nums text-muted-foreground">{{ event.created_at }}</TableCell>
+                </TableRow>
+                <TableRow v-if="props.auditEvents.length === 0">
+                  <TableCell colspan="4" class="py-6 text-center text-muted-foreground">
+                    No audit events recorded yet.
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
 
     <OneTimeCredentialModal :credential="activeCredential" @dismiss="dismissCredential" />
