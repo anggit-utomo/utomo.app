@@ -9,3 +9,5 @@
 /public/hot
 /public/storage
 .env
+.env.production
+.env.*.local

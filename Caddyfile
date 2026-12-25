@@ -1,0 +1,23 @@
+# utomo.app Production Caddyfile (Cloudflare DNS + Let's Encrypt TLS)
+# Set APP_DOMAIN in .env.production (e.g., app.utomo.app)
+{$APP_DOMAIN} {
+    encode zstd gzip
+
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    reverse_proxy app:8080 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    log {
+        output stderr
+        format json
+    }
+}
