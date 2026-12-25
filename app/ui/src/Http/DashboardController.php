@@ -171,24 +171,69 @@ class DashboardController
             ->get();
 
         $baseProps = $this->viewModels->dashboardProps($allocation, [$row], $scopedEvents);
-        $host = $this->config->getString('tenant_database.host');
-        $port = $this->config->getInt('tenant_database.port');
-        $dbName = (string) ($row['db_name'] ?? $row['logical_name'] ?? '');
-        $roleName = (string) ($row['role_name'] ?? '');
 
         return $this->inertia->render($request, 'Databases/Show', [
             'founding50' => $baseProps['founding50'],
             'database' => $baseProps['databases'][0] ?? null,
-            'connection' => [
-                'host' => $host,
-                'port' => $port,
-                'database' => $dbName,
-                'role' => $roleName,
-                'sslMode' => 'require',
-                'maskedUri' => sprintf('postgresql://%s:***@%s:%d/%s?sslmode=require', $roleName, $host, $port, $dbName),
-            ],
+            'connection' => $this->buildConnectionInfo($row),
             'auditEvents' => $baseProps['auditEvents'],
         ]);
+    }
+
+    #[Get('/databases/{id}/status', name: 'databases.status')]
+    public function databaseStatus(string $id): Response
+    {
+        $principalId = $this->resolvePrincipalId();
+        if ($principalId === null) {
+            return Response::json(['error' => 'Unauthenticated.'], 401);
+        }
+
+        $tenantId = $this->resolveTenantId($principalId);
+        if ($tenantId === null) {
+            return Response::json(['error' => 'No tenant found for principal.'], 404);
+        }
+
+        $row = $this->queryBuilder->create()
+            ->table('database_resources')
+            ->select('id', 'logical_name', 'db_name', 'role_name', 'generation', 'status', 'activated_at')
+            ->where('id', '=', $id)
+            ->where('tenant_id', '=', $tenantId)
+            ->first();
+
+        if ($row === null) {
+            return Response::json(['error' => 'Database resource not found.'], 404);
+        }
+
+        return Response::json([
+            'id' => (string) $row['id'],
+            'logical_name' => (string) $row['logical_name'],
+            'generation' => (int) $row['generation'],
+            'status' => (string) $row['status'],
+            'activated' => ($row['activated_at'] ?? null) !== null,
+            'connection' => $this->buildConnectionInfo($row),
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array{host: string, port: int, database: string, role: string, sslMode: string, maskedUri: string}
+     */
+    private function buildConnectionInfo(array $row): array
+    {
+        $host = $this->config->getString('tenant_database.public_host');
+        $port = $this->config->getInt('tenant_database.public_port');
+        $sslMode = $this->config->getString('tenant_database.public_sslmode');
+        $dbName = (string) ($row['db_name'] ?? $row['logical_name'] ?? '');
+        $roleName = (string) ($row['role_name'] ?? '');
+
+        return [
+            'host' => $host,
+            'port' => $port,
+            'database' => $dbName,
+            'role' => $roleName,
+            'sslMode' => $sslMode,
+            'maskedUri' => sprintf('postgresql://%s:***@%s:%d/%s?sslmode=%s', $roleName, $host, $port, $dbName, $sslMode),
+        ];
     }
 
     private function isAdmissionPaused(): bool
@@ -281,9 +326,17 @@ class DashboardController
         }
 
         $payload = $this->viewModels->oneTimeCredentialPayload($id, $rotated['version'], $rotated['one_time_password']);
+        $row = $this->queryBuilder->create()
+            ->table('database_resources')
+            ->select('logical_name', 'db_name', 'role_name')
+            ->where('id', '=', $id)
+            ->where('tenant_id', '=', $tenantId)
+            ->first();
 
         return Response::json([
             ...$payload,
+            'logicalName' => $row === null ? null : (string) $row['logical_name'],
+            'connection' => $row === null ? null : $this->buildConnectionInfo($row),
             'terminatedSessions' => $rotated['terminated_sessions'],
             'activeSessionsAfter' => $rotated['active_sessions_after'],
             'revocationVerified' => $rotated['revocation_verified'],

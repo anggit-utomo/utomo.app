@@ -29,6 +29,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import ConnectionSnippets from '../../Components/ConnectionSnippets.vue'
 import CopyButton from '../../Components/CopyButton.vue'
 import OneTimeCredentialModal from '../../Components/OneTimeCredentialModal.vue'
 import StatusBadge from '../../Components/StatusBadge.vue'
@@ -74,9 +76,11 @@ interface AuditItem {
 interface CredentialPayload {
   revealOnce: true
   databaseResourceId: string
+  logicalName?: string
   version: number
   oneTimePassword: string
   notice: string
+  connection?: Omit<ConnectionInfo, 'maskedUri'> | null
 }
 
 const props = defineProps<{
@@ -86,6 +90,7 @@ const props = defineProps<{
   auditEvents: AuditItem[]
 }>()
 
+const activeTab = ref<'connect' | 'settings'>('connect')
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
 const studioContext = computed(() =>
   props.database
@@ -120,15 +125,15 @@ const rotateCredential = async (): Promise<void> => {
       body: JSON.stringify({ generation: props.database.generation }),
     })
     if (!res.ok) {
-      const err = await parseApiError(res, 'Unable to rotate credentials.')
+      const err = await parseApiError(res, 'Unable to rotate password.')
       toast.error(err.message)
       return
     }
     activeCredential.value = (await res.json()) as CredentialPayload
-    toast.success(`Credentials rotated for ${props.database.logical_name}.`)
+    toast.success(`New password generated for ${props.database.logical_name}.`)
     router.reload()
   } catch {
-    toast.error('Network error while rotating credentials.')
+    toast.error('Network error while rotating password.')
   } finally {
     rotating.value = false
   }
@@ -144,15 +149,15 @@ const confirmRevoke = async (): Promise<void> => {
       body: JSON.stringify({ generation: props.database.generation }),
     })
     if (!res.ok) {
-      const err = await parseApiError(res, 'Unable to revoke credentials.')
+      const err = await parseApiError(res, 'Unable to revoke access.')
       toast.error(err.message)
       return
     }
-    toast.success(`Credentials revoked for ${props.database.logical_name}.`)
+    toast.success(`Access revoked for ${props.database.logical_name}.`)
     revokeDialogOpen.value = false
     router.reload()
   } catch {
-    toast.error('Network error while revoking credentials.')
+    toast.error('Network error while revoking access.')
   } finally {
     revoking.value = false
   }
@@ -200,7 +205,7 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
     <div v-if="!props.database" class="mx-auto flex max-w-[440px] flex-col items-center gap-4 py-16 text-center">
       <h1 class="text-xl text-foreground">Database not found</h1>
       <p class="text-sm text-muted-foreground">
-        This database resource does not exist or you do not have access to view it.
+        This database does not exist or you do not have access to view it.
       </p>
       <Button as-child variant="outline">
         <Link href="/databases">Back to Databases</Link>
@@ -226,234 +231,239 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
           <StatusBadge
             :badge="
               props.database.activated
-                ? { key: 'activated', label: 'Activated', tone: 'positive', description: 'External connection observed.' }
-                : { key: 'pending', label: 'Pending activation', tone: 'neutral', description: 'Awaiting first external connection.' }
+                ? { key: 'connected', label: 'Connected', tone: 'positive', description: 'External app connection observed.' }
+                : { key: 'not_connected', label: 'Not connected yet', tone: 'neutral', description: 'Waiting for your first app connection.' }
             "
           />
         </div>
 
-        <Button
-          v-if="props.database.status === 'ready'"
-          as-child
-        >
+        <Button v-if="props.database.status === 'ready'" as-child>
           <Link :href="`/databases/${props.database.id}/studio`">Open Studio</Link>
         </Button>
         <Button v-else disabled>Open Studio</Button>
       </div>
 
-      <!-- Two-Column Grid -->
-      <div class="grid gap-4 lg:grid-cols-2">
-        <!-- Connection Info Card -->
-        <Card v-if="props.connection">
-          <CardHeader>
-            <CardTitle class="text-base">Connection details</CardTitle>
-            <CardDescription>
-              Passwords are revealed only once upon provisioning or rotation.
-            </CardDescription>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-2 text-sm">
-            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Host</span>
-              <div class="flex min-w-0 items-center gap-1">
-                <span class="truncate font-mono text-xs">{{ props.connection.host }}</span>
-                <CopyButton :value="props.connection.host" label="Copy host" />
-              </div>
-            </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Port</span>
-              <div class="flex items-center gap-1">
-                <span class="font-mono text-xs tabular-nums">{{ props.connection.port }}</span>
-                <CopyButton :value="String(props.connection.port)" label="Copy port" />
-              </div>
-            </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Database</span>
-              <div class="flex min-w-0 items-center gap-1">
-                <span class="truncate font-mono text-xs">{{ props.connection.database }}</span>
-                <CopyButton :value="props.connection.database" label="Copy database name" />
-              </div>
-            </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Role</span>
-              <div class="flex min-w-0 items-center gap-1">
-                <span class="truncate font-mono text-xs">{{ props.connection.role }}</span>
-                <CopyButton :value="props.connection.role" label="Copy role" />
-              </div>
-            </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">SSL mode</span>
-              <span class="font-mono text-xs">{{ props.connection.sslMode }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
-              <span class="truncate font-mono text-xs text-foreground">{{ props.connection.maskedUri }}</span>
-              <CopyButton :value="props.connection.maskedUri" label="Copy connection URI template" />
-            </div>
-          </CardContent>
-        </Card>
+      <!-- Connect / Settings Tabs -->
+      <Tabs v-model="activeTab" class="flex flex-col gap-6">
+        <TabsList class="w-fit">
+          <TabsTrigger value="connect">Connect</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+        </TabsList>
 
-        <!-- Status & Activation Truth Card -->
-        <Card>
-          <CardHeader>
-            <CardTitle class="text-base">Provisioning & activation truth</CardTitle>
-            <CardDescription>
-              Provisioning verification and external Activation are tracked separately.
-            </CardDescription>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-4 text-sm">
-            <div class="flex flex-col gap-1">
-              <span class="text-xs text-muted-foreground">Provisioning status</span>
-              <div class="flex items-center gap-2">
-                <StatusBadge :badge="props.database.badge" />
-                <span class="text-xs text-muted-foreground">{{ props.database.badge.description }}</span>
+        <!-- CONNECT TAB (default) -->
+        <TabsContent value="connect" class="mt-0 flex flex-col gap-6">
+          <Card v-if="props.connection">
+            <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-col gap-1">
+                <CardTitle class="text-base">Connection details</CardTitle>
+                <CardDescription>
+                  Passwords are shown once when created or rotated.
+                  {{ props.connection.sslMode === 'disable' ? 'TLS is disabled for local development.' : 'TLS (sslmode=require) is required.' }}
+                </CardDescription>
               </div>
-            </div>
-            <div class="flex flex-col gap-1">
-              <span class="text-xs text-muted-foreground">Activation</span>
-              <p class="text-xs text-foreground">
-                {{
-                  props.database.activated
-                    ? `Qualifying external PostgreSQL connection observed (${formatFullTimestamp(props.database.activated_at)}).`
-                    : 'Awaiting first qualifying external PostgreSQL connection. Studio-only activity never counts as Activation.'
-                }}
-              </p>
-            </div>
-            <div class="grid grid-cols-2 gap-3 border-t border-border pt-3 text-xs">
-              <div>
-                <span class="text-muted-foreground">Generation</span>
-                <p class="mt-0.5 font-mono tabular-nums text-foreground">{{ props.database.generation }}</p>
+              <Button
+                v-if="props.database.status !== 'deleted'"
+                variant="outline"
+                size="sm"
+                :disabled="rotating"
+                @click="rotateCredential"
+              >
+                <Spinner v-if="rotating" data-icon="inline-start" />
+                <span>{{ rotating ? 'Generating…' : 'Generate new password' }}</span>
+              </Button>
+            </CardHeader>
+            <CardContent class="flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
+                <code class="truncate font-mono text-xs text-foreground">{{ props.connection.maskedUri }}</code>
+                <CopyButton :value="props.connection.maskedUri" label="Copy connection string template" />
               </div>
-              <div>
-                <span class="text-muted-foreground">Created</span>
-                <p class="mt-0.5 tabular-nums text-foreground" :title="formatFullTimestamp(props.database.created_at)">
-                  {{ formatRelativeTimestamp(props.database.created_at) }}
-                </p>
+              <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div class="min-w-0">
+                    <span class="block text-[11px] text-muted-foreground">Host</span>
+                    <code class="block truncate font-mono text-xs">{{ props.connection.host }}</code>
+                  </div>
+                  <CopyButton :value="props.connection.host" label="Copy host" />
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div>
+                    <span class="block text-[11px] text-muted-foreground">Port</span>
+                    <code class="block font-mono text-xs tabular-nums">{{ props.connection.port }}</code>
+                  </div>
+                  <CopyButton :value="String(props.connection.port)" label="Copy port" />
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div class="min-w-0">
+                    <span class="block text-[11px] text-muted-foreground">Database</span>
+                    <code class="block truncate font-mono text-xs">{{ props.connection.database }}</code>
+                  </div>
+                  <CopyButton :value="props.connection.database" label="Copy database name" />
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div class="min-w-0">
+                    <span class="block text-[11px] text-muted-foreground">Role</span>
+                    <code class="block truncate font-mono text-xs">{{ props.connection.role }}</code>
+                  </div>
+                  <CopyButton :value="props.connection.role" label="Copy role" />
+                </div>
+                <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                  <div>
+                    <span class="block text-[11px] text-muted-foreground">SSL mode</span>
+                    <code class="block font-mono text-xs">{{ props.connection.sslMode }}</code>
+                  </div>
+                </div>
               </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            </CardContent>
+          </Card>
 
-      <!-- Credentials Card -->
-      <Card v-if="props.database.status !== 'deleted'">
-        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-col gap-1">
-            <CardTitle class="text-base">Credentials</CardTitle>
-            <CardDescription>
-              Rotation invalidates old passwords, terminates active sessions, and displays the new secret once.
-            </CardDescription>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <Button variant="outline" :disabled="rotating" @click="rotateCredential">
-              <Spinner v-if="rotating" data-icon="inline-start" />
-              <span>{{ rotating ? 'Rotating…' : 'Rotate credentials' }}</span>
-            </Button>
-            <Button variant="destructive" @click="revokeDialogOpen = true">
-              Revoke credentials
-            </Button>
-          </div>
-        </CardHeader>
-      </Card>
+          <!-- Quickstart Code Snippets -->
+          <Card v-if="props.connection">
+            <CardHeader>
+              <CardTitle class="text-base">Quickstart</CardTitle>
+              <CardDescription>
+                Replace <code class="font-mono text-xs">&lt;YOUR_PASSWORD&gt;</code> with the password shown when you created or rotated credentials.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ConnectionSnippets :connection="props.connection" />
+            </CardContent>
+          </Card>
 
-      <!-- Lifecycle / Danger Zone Card -->
-      <Card v-if="props.database.status !== 'deleted'">
-        <CardHeader>
-          <CardTitle class="text-base">Lifecycle & danger zone</CardTitle>
-          <CardDescription>
-            Manage runtime availability or permanently delete this database resource.
-          </CardDescription>
-        </CardHeader>
-        <CardContent class="flex flex-col gap-4">
-          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-            <div class="flex flex-col gap-0.5">
-              <span class="text-sm text-foreground">
-                {{ props.database.status === 'suspended' ? 'Resume database' : 'Suspend database' }}
-              </span>
-              <span class="text-xs text-muted-foreground">
-                {{
-                  props.database.status === 'suspended'
-                    ? 'Re-enables role login for this generation.'
-                    : 'Disables role login and terminates active sessions without deleting data.'
-                }}
-              </span>
-            </div>
-            <Button
-              v-if="props.database.status === 'suspended'"
-              variant="outline"
-              :disabled="lifecycleBusy"
-              @click="runLifecycle('resume')"
-            >
-              <Spinner v-if="lifecycleBusy" data-icon="inline-start" />
-              <span>{{ lifecycleBusy ? 'Resuming…' : 'Resume database' }}</span>
-            </Button>
-            <Button
-              v-else-if="props.database.status === 'ready'"
-              variant="outline"
-              :disabled="lifecycleBusy"
-              @click="suspendDialogOpen = true"
-            >
-              Suspend database
-            </Button>
-          </div>
+          <p class="text-xs text-muted-foreground">
+            {{
+              props.database.activated
+                ? `First app connection observed ${formatFullTimestamp(props.database.activated_at)}.`
+                : 'Waiting for your first app connection. Activity inside Database Studio does not count as an app connection.'
+            }}
+          </p>
+        </TabsContent>
 
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-col gap-0.5">
-              <span class="text-sm text-destructive">Delete database</span>
-              <span class="text-xs text-muted-foreground">
-                Permanently drops the logical database and dedicated role. This action cannot be undone.
-              </span>
-            </div>
-            <Button variant="destructive" @click="deleteConfirmName = ''; deleteDialogOpen = true">
-              Delete database
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+        <!-- SETTINGS TAB -->
+        <TabsContent value="settings" class="mt-0 flex flex-col gap-6">
+          <Card v-if="props.database.status !== 'deleted'">
+            <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-col gap-1">
+                <CardTitle class="text-base">Credentials</CardTitle>
+                <CardDescription>
+                  Rotating generates a new password once and terminates active sessions using the old one.
+                </CardDescription>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <Button variant="outline" :disabled="rotating" @click="rotateCredential">
+                  <Spinner v-if="rotating" data-icon="inline-start" />
+                  <span>{{ rotating ? 'Rotating…' : 'Rotate password' }}</span>
+                </Button>
+                <Button variant="destructive" @click="revokeDialogOpen = true">
+                  Revoke access
+                </Button>
+              </div>
+            </CardHeader>
+          </Card>
 
-      <!-- Scoped Redacted Audit Events -->
-      <section class="flex flex-col gap-3">
-        <h2 class="text-base text-foreground">Database activity</h2>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Action</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>Timestamp</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="event in props.auditEvents" :key="event.id">
-              <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
-              <TableCell>
-                <StatusBadge :badge="outcomeBadgeMeta(event.outcome)" />
-              </TableCell>
-              <TableCell class="tabular-nums text-muted-foreground" :title="formatFullTimestamp(event.created_at)">
-                {{ formatRelativeTimestamp(event.created_at) }}
-              </TableCell>
-            </TableRow>
-            <TableRow v-if="props.auditEvents.length === 0">
-              <TableCell colspan="3" class="py-6 text-center text-muted-foreground">
-                No audit events recorded for this database yet.
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </section>
+          <Card v-if="props.database.status !== 'deleted'">
+            <CardHeader>
+              <CardTitle class="text-base">Lifecycle & danger zone</CardTitle>
+              <CardDescription>
+                Manage runtime availability or permanently delete this database.
+              </CardDescription>
+            </CardHeader>
+            <CardContent class="flex flex-col gap-4">
+              <div
+                v-if="props.database.status === 'suspended' || props.database.status === 'ready'"
+                class="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4"
+              >
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-sm text-foreground">
+                    {{ props.database.status === 'suspended' ? 'Resume database' : 'Suspend database' }}
+                  </span>
+                  <span class="text-xs text-muted-foreground">
+                    {{
+                      props.database.status === 'suspended'
+                        ? 'Re-enables login for this generation.'
+                        : 'Disables login and closes active sessions without deleting data.'
+                    }}
+                  </span>
+                </div>
+                <Button
+                  v-if="props.database.status === 'suspended'"
+                  variant="outline"
+                  :disabled="lifecycleBusy"
+                  @click="runLifecycle('resume')"
+                >
+                  <Spinner v-if="lifecycleBusy" data-icon="inline-start" />
+                  <span>{{ lifecycleBusy ? 'Resuming…' : 'Resume database' }}</span>
+                </Button>
+                <Button
+                  v-else
+                  variant="outline"
+                  :disabled="lifecycleBusy"
+                  @click="suspendDialogOpen = true"
+                >
+                  Suspend database
+                </Button>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-sm text-destructive">Delete database</span>
+                  <span class="text-xs text-muted-foreground">
+                    Permanently deletes this database and its role. This cannot be undone.
+                  </span>
+                </div>
+                <Button variant="destructive" @click="deleteConfirmName = ''; deleteDialogOpen = true">
+                  Delete database
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <!-- Scoped Activity Table (directly on page ground) -->
+          <section class="flex flex-col gap-3">
+            <h2 class="text-base text-foreground">Database activity</h2>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Action</TableHead>
+                  <TableHead>Outcome</TableHead>
+                  <TableHead>When</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="event in props.auditEvents" :key="event.id">
+                  <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
+                  <TableCell>
+                    <StatusBadge :badge="outcomeBadgeMeta(event.outcome)" />
+                  </TableCell>
+                  <TableCell class="tabular-nums text-muted-foreground" :title="formatFullTimestamp(event.created_at)">
+                    {{ formatRelativeTimestamp(event.created_at) }}
+                  </TableCell>
+                </TableRow>
+                <TableRow v-if="props.auditEvents.length === 0">
+                  <TableCell colspan="3" class="py-6 text-center text-muted-foreground">
+                    No activity recorded for this database yet.
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </section>
+        </TabsContent>
+      </Tabs>
     </div>
 
     <!-- Revoke Dialog -->
     <AlertDialog :open="revokeDialogOpen" @update:open="revokeDialogOpen = $event">
       <AlertDialogContent v-if="props.database">
         <AlertDialogHeader>
-          <AlertDialogTitle>Revoke credentials for {{ props.database.logical_name }}</AlertDialogTitle>
+          <AlertDialogTitle>Revoke access for {{ props.database.logical_name }}</AlertDialogTitle>
           <AlertDialogDescription>
-            This terminates active connections and disables login for generation {{ props.database.generation }}.
+            This closes active connections and disables login for generation {{ props.database.generation }}.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel :disabled="revoking" @click="revokeDialogOpen = false">Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" :disabled="revoking" @click="confirmRevoke">
             <Spinner v-if="revoking" data-icon="inline-start" />
-            <span>{{ revoking ? 'Revoking…' : 'Revoke credentials' }}</span>
+            <span>{{ revoking ? 'Revoking…' : 'Revoke access' }}</span>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -465,7 +475,7 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
         <AlertDialogHeader>
           <AlertDialogTitle>Suspend {{ props.database.logical_name }}</AlertDialogTitle>
           <AlertDialogDescription>
-            Active PostgreSQL connections for generation {{ props.database.generation }} will be terminated and login disabled until resumed.
+            Active connections for generation {{ props.database.generation }} will close and login will pause until resumed.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -478,18 +488,18 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
       </AlertDialogContent>
     </AlertDialog>
 
-    <!-- Delete Confirmation Dialog (Typed Name Required) -->
+    <!-- Delete Dialog -->
     <AlertDialog :open="deleteDialogOpen" @update:open="deleteDialogOpen = $event">
       <AlertDialogContent v-if="props.database">
         <AlertDialogHeader>
           <AlertDialogTitle>Delete {{ props.database.logical_name }}</AlertDialogTitle>
           <AlertDialogDescription>
-            This permanently deletes generation {{ props.database.generation }} and its dedicated PostgreSQL role. Type
+            This permanently deletes generation {{ props.database.generation }} and its PostgreSQL role. Type
             <span class="font-mono text-foreground">{{ props.database.logical_name }}</span> to confirm.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div class="flex flex-col gap-1.5 py-2">
-          <Label for="delete-confirm-name">Confirm logical name</Label>
+          <Label for="delete-confirm-name">Confirm database name</Label>
           <Input
             id="delete-confirm-name"
             v-model="deleteConfirmName"

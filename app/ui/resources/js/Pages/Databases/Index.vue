@@ -296,6 +296,7 @@ const confirmRevoke = async (): Promise<void> => {
       :open="createDialogOpen"
       @update:open="createDialogOpen = $event"
       @created="router.reload()"
+      @ready="(cred) => { activeCredential = cred }"
     />
 
     <AlertDialog :open="revokeDialogOpen" @update:open="revokeDialogOpen = $event">

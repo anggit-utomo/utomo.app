@@ -1,95 +1,130 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed } from 'vue'
+import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import CopyButton from './CopyButton.vue'
+
+interface CredentialConnection {
+  host: string
+  port: number
+  database: string
+  role: string
+  sslMode: string
+}
 
 interface CredentialPayload {
   revealOnce: true
   databaseResourceId: string
+  logicalName?: string
   version: number
   oneTimePassword: string
   notice: string
+  connection?: CredentialConnection | null
 }
 
 const props = defineProps<{
   credential: CredentialPayload | null
+  title?: string
 }>()
 
 const emit = defineEmits<{
-  (e: 'dismiss'): void
+  dismiss: []
 }>()
 
-// Hold password in a local ref strictly while open; scrub immediately on dismiss.
-const visiblePassword = ref<string | null>(props.credential?.oneTimePassword ?? null)
-const dismissed = ref(false)
-const copied = ref(false)
-
-watch(
-  () => props.credential,
-  (next) => {
-    if (next && !dismissed.value) {
-      visiblePassword.value = next.oneTimePassword
-    } else {
-      visiblePassword.value = null
-    }
-  },
-)
-
-const dismiss = (): void => {
-  visiblePassword.value = null
-  dismissed.value = true
-  copied.value = false
-  emit('dismiss')
-}
-
-const copyPassword = async (): Promise<void> => {
-  if (!visiblePassword.value) return
-  await navigator.clipboard.writeText(visiblePassword.value)
-  copied.value = true
-}
-
-const onKeydown = (event: KeyboardEvent): void => {
-  if (event.key === 'Escape' && visiblePassword.value !== null) {
-    dismiss()
-  }
-}
-
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onBeforeUnmount(() => {
-  visiblePassword.value = null
-  window.removeEventListener('keydown', onKeydown)
+const fullUri = computed(() => {
+  const c = props.credential?.connection
+  if (!c || !props.credential) return null
+  return `postgresql://${c.role}:${props.credential.oneTimePassword}@${c.host}:${c.port}/${c.database}?sslmode=${c.sslMode}`
 })
 </script>
 
 <template>
-  <div
-    v-if="visiblePassword !== null && props.credential !== null"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="one-time-credential-title"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[2px] dark:bg-black/90"
-  >
-    <div class="w-full max-w-md rounded-lg bg-card p-5 text-card-foreground shadow-modal">
-      <h2 id="one-time-credential-title" class="text-base text-foreground">
-        One-time database password (v{{ props.credential.version }})
-      </h2>
-      <p class="mt-2 text-sm text-muted-foreground text-pretty">
-        {{ props.credential.notice }}
-      </p>
+  <DialogRoot :open="credential !== null">
+    <DialogPortal>
+      <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
+      <DialogContent
+        class="fixed top-1/2 left-1/2 z-50 flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col gap-4 overflow-y-auto rounded-lg bg-card p-5 shadow-modal"
+        @pointer-down-outside.prevent
+        @escape-key-down.prevent
+        @interact-outside.prevent
+      >
+        <template v-if="credential">
+          <div class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <DialogTitle class="text-base text-foreground">
+                {{ title ?? (credential.logicalName ? `${credential.logicalName} is ready` : 'Save your new password') }}
+              </DialogTitle>
+              <Badge variant="secondary" class="tabular-nums">v{{ credential.version }}</Badge>
+            </div>
+            <DialogDescription class="text-sm text-muted-foreground">
+              Copy your credentials now before closing this dialog.
+            </DialogDescription>
+          </div>
 
-      <div class="mt-4 flex items-center gap-2 rounded-md bg-muted p-3">
-        <code class="flex-1 break-all font-mono text-xs text-foreground" data-testid="one-time-password">
-          {{ visiblePassword }}
-        </code>
-        <Button type="button" variant="outline" size="sm" @click="copyPassword">
-          {{ copied ? 'Copied' : 'Copy' }}
-        </Button>
-      </div>
+          <Alert class="bg-warning-bg text-warning-fg">
+            <AlertDescription>
+              {{ credential.notice || 'Copy your password now — it is shown only once and cannot be retrieved after closing.' }}
+            </AlertDescription>
+          </Alert>
 
-      <div class="mt-6 flex justify-end">
-        <Button type="button" @click="dismiss">
-          I have saved this password
-        </Button>
-      </div>
-    </div>
-  </div>
+          <div class="flex flex-col gap-2 text-sm">
+            <div v-if="fullUri" class="flex flex-col gap-1">
+              <span class="text-xs text-muted-foreground">Connection string</span>
+              <div class="flex items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
+                <code class="truncate font-mono text-xs text-foreground">{{ fullUri }}</code>
+                <CopyButton :value="fullUri" label="Copy full connection string" />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+              <span class="text-xs text-muted-foreground">Password</span>
+              <div class="flex min-w-0 items-center gap-1">
+                <code class="truncate font-mono text-xs text-foreground">{{ credential.oneTimePassword }}</code>
+                <CopyButton :value="credential.oneTimePassword" label="Copy password" />
+              </div>
+            </div>
+
+            <template v-if="credential.connection">
+              <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                <span class="text-xs text-muted-foreground">Host</span>
+                <div class="flex min-w-0 items-center gap-1">
+                  <code class="truncate font-mono text-xs">{{ credential.connection.host }}</code>
+                  <CopyButton :value="credential.connection.host" label="Copy host" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                <span class="text-xs text-muted-foreground">Port</span>
+                <div class="flex items-center gap-1">
+                  <code class="font-mono text-xs tabular-nums">{{ credential.connection.port }}</code>
+                  <CopyButton :value="String(credential.connection.port)" label="Copy port" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                <span class="text-xs text-muted-foreground">Database</span>
+                <div class="flex min-w-0 items-center gap-1">
+                  <code class="truncate font-mono text-xs">{{ credential.connection.database }}</code>
+                  <CopyButton :value="credential.connection.database" label="Copy database name" />
+                </div>
+              </div>
+              <div class="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+                <span class="text-xs text-muted-foreground">Role</span>
+                <div class="flex min-w-0 items-center gap-1">
+                  <code class="truncate font-mono text-xs">{{ credential.connection.role }}</code>
+                  <CopyButton :value="credential.connection.role" label="Copy role" />
+                </div>
+              </div>
+            </template>
+          </div>
+
+          <div class="flex justify-end pt-2">
+            <Button @click="emit('dismiss')">
+              I have saved these credentials
+            </Button>
+          </div>
+        </template>
+      </DialogContent>
+    </DialogPortal>
+  </DialogRoot>
 </template>

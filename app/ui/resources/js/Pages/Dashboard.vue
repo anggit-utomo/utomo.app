@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
+import { CheckCircle2, Circle } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
@@ -18,7 +19,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import CreateDatabaseDialog from '../Components/CreateDatabaseDialog.vue'
+import CreateDatabaseDialog, { type ReadyCredentialPayload } from '../Components/CreateDatabaseDialog.vue'
+import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
 import AppLayout from '../Layouts/AppLayout.vue'
 
@@ -73,10 +75,12 @@ const props = withDefaults(
 )
 
 const createDialogOpen = ref(false)
+const activeCredential = ref<ReadyCredentialPayload | null>(null)
 const claiming = ref(false)
 const resending = ref(false)
 
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
+const isFirstTime = computed(() => props.summary.databasesTotal === 0)
 
 const claimFounding50 = async (): Promise<void> => {
   if (claiming.value) return
@@ -123,28 +127,27 @@ const resendVerification = async (): Promise<void> => {
   }
 }
 
-const onDatabaseCreated = (): void => {
-  router.reload()
+const onDatabaseReady = (credential: ReadyCredentialPayload): void => {
+  activeCredential.value = credential
+}
+
+const dismissCredential = (): void => {
+  const targetId = activeCredential.value?.databaseResourceId
+  activeCredential.value = null
+  if (targetId) {
+    router.visit(`/databases/${targetId}`)
+  } else {
+    router.reload()
+  }
 }
 </script>
 
 <template>
   <AppLayout active-nav="dashboard" :plan-label="planLabel">
     <div class="flex flex-col gap-6">
-      <!-- Conditional Status Banners -->
-      <Alert v-if="!props.emailVerified" class="flex flex-wrap items-center justify-between gap-3">
-        <AlertDescription class="flex-1">
-          Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 20 slot.
-        </AlertDescription>
-        <Button variant="outline" size="sm" class="shrink-0" :disabled="resending" @click="resendVerification">
-          <Spinner v-if="resending" data-icon="inline-start" />
-          <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
-        </Button>
-      </Alert>
-
       <Alert v-if="props.admissionPaused" variant="destructive">
         <AlertDescription>
-          Provisioning is temporarily paused by the Admission Gate to protect node capacity. Existing databases remain accessible.
+          New database creation is temporarily paused while we protect node capacity. Existing databases keep running.
         </AlertDescription>
       </Alert>
 
@@ -152,45 +155,115 @@ const onDatabaseCreated = (): void => {
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-col gap-1">
           <h1 class="text-2xl tracking-[-0.01em] text-foreground">Dashboard</h1>
-          <p class="text-sm text-muted-foreground">Workspace overview, Founding 20 status, and recent audit activity.</p>
+          <p class="text-sm text-muted-foreground">
+            {{ isFirstTime ? 'Get your first PostgreSQL 16 database running in three quick steps.' : 'Your workspace overview and recent activity.' }}
+          </p>
         </div>
         <Button @click="createDialogOpen = true">Create database</Button>
       </div>
 
-      <!-- Founding 20 Card -->
-      <Card v-if="props.founding50">
-        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center gap-2">
-              <CardTitle class="text-base tabular-nums">Founding 20 · Slot #{{ props.founding50.slot_number }}</CardTitle>
-              <StatusBadge :badge="props.founding50.badge" />
+      <!-- First-Time Guided Checklist -->
+      <Card v-if="isFirstTime">
+        <CardHeader>
+          <CardTitle class="text-base">Getting started</CardTitle>
+          <CardDescription>Complete these steps to launch and connect your first database.</CardDescription>
+        </CardHeader>
+        <CardContent class="flex flex-col divide-y divide-border">
+          <!-- Step 1: Verify email -->
+          <div class="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0">
+            <div class="flex items-start gap-3">
+              <CheckCircle2 v-if="props.emailVerified" class="mt-0.5 size-4 shrink-0 text-emerald-700" />
+              <Circle v-else class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <div class="flex flex-col gap-0.5">
+                <span class="text-sm text-foreground">1. Verify your email</span>
+                <span class="text-xs text-muted-foreground">
+                  {{ props.emailVerified ? 'Email address confirmed.' : 'Open the verification link we sent to your inbox.' }}
+                </span>
+              </div>
             </div>
-            <CardDescription>
-              6 free Pro months start only on your first verified usable database resource. No automatic paid conversion.
-            </CardDescription>
+            <Button
+              v-if="!props.emailVerified"
+              variant="outline"
+              size="sm"
+              :disabled="resending"
+              @click="resendVerification"
+            >
+              <Spinner v-if="resending" data-icon="inline-start" />
+              <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
+            </Button>
           </div>
-        </CardHeader>
-      </Card>
-      <Card v-else>
-        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
-          <div class="flex flex-col gap-1">
-            <CardTitle class="text-base">Founding 20</CardTitle>
-            <CardDescription>
-              Claim one reserved slot (6 free Pro months starting on your first verified usable database).
-            </CardDescription>
+
+          <!-- Step 2: Claim Founding 20 -->
+          <div class="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div class="flex items-start gap-3">
+              <CheckCircle2 v-if="props.founding50" class="mt-0.5 size-4 shrink-0 text-emerald-700" />
+              <Circle v-else class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <div class="flex flex-col gap-0.5">
+                <span class="text-sm text-foreground">
+                  2. Claim Founding 20 slot
+                  <span v-if="props.founding50" class="ml-1 tabular-nums text-muted-foreground">(#{{ props.founding50.slot_number }})</span>
+                </span>
+                <span class="text-xs text-muted-foreground">
+                  {{ props.founding50 ? '6 free Pro months unlocked once your first database is ready. No auto-charge.' : 'Optional 6 free Pro months starting on your first ready database. No auto-charge.' }}
+                </span>
+              </div>
+            </div>
+            <Button
+              v-if="!props.founding50"
+              variant="outline"
+              size="sm"
+              :disabled="!props.emailVerified || claiming"
+              @click="claimFounding50"
+            >
+              <Spinner v-if="claiming" data-icon="inline-start" />
+              <span>{{ claiming ? 'Claiming…' : 'Claim slot' }}</span>
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            :disabled="!props.emailVerified || claiming"
-            @click="claimFounding50"
-          >
-            <Spinner v-if="claiming" data-icon="inline-start" />
-            <span>{{ claiming ? 'Claiming…' : 'Claim Founding 20 slot' }}</span>
-          </Button>
-        </CardHeader>
+
+          <!-- Step 3: Create database -->
+          <div class="flex flex-wrap items-center justify-between gap-3 py-4 last:pb-0">
+            <div class="flex items-start gap-3">
+              <Circle class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <div class="flex flex-col gap-0.5">
+                <span class="text-sm text-foreground">3. Create your first PostgreSQL database</span>
+                <span class="text-xs text-muted-foreground">
+                  Ready in seconds with a one-time password and copy-ready connection snippets.
+                </span>
+              </div>
+            </div>
+            <Button size="sm" @click="createDialogOpen = true">Create database</Button>
+          </div>
+        </CardContent>
       </Card>
 
-      <!-- Summary Cards -->
+      <!-- Returning User Founding 20 Card -->
+      <template v-else>
+        <Alert v-if="!props.emailVerified" class="flex flex-wrap items-center justify-between gap-3">
+          <AlertDescription class="flex-1">
+            Email unverified. Verify your email address via the link sent to your inbox to unlock Founding 20.
+          </AlertDescription>
+          <Button variant="outline" size="sm" class="shrink-0" :disabled="resending" @click="resendVerification">
+            <Spinner v-if="resending" data-icon="inline-start" />
+            <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
+          </Button>
+        </Alert>
+
+        <Card v-if="props.founding50">
+          <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <div class="flex items-center gap-2">
+                <CardTitle class="text-base tabular-nums">Founding 20 · Slot #{{ props.founding50.slot_number }}</CardTitle>
+                <StatusBadge :badge="props.founding50.badge" />
+              </div>
+              <CardDescription>
+                6 free Pro months start on your first ready database. No automatic paid conversion.
+              </CardDescription>
+            </div>
+          </CardHeader>
+        </Card>
+      </template>
+
+      <!-- Quiet Summary Strip -->
       <div class="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader class="pb-2">
@@ -205,33 +278,33 @@ const onDatabaseCreated = (): void => {
 
         <Card>
           <CardHeader class="pb-2">
-            <CardDescription>Activated</CardDescription>
+            <CardDescription>Connected</CardDescription>
             <CardTitle class="text-2xl tabular-nums">{{ props.summary.databasesActivated }}</CardTitle>
           </CardHeader>
           <CardContent class="text-xs text-muted-foreground">
-            Studio-only activity does not count.
+            External app connections observed.
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader class="pb-2">
-            <CardDescription>Team members</CardDescription>
+            <CardDescription>Members</CardDescription>
             <CardTitle class="text-2xl tabular-nums">{{ props.summary.membersTotal }}</CardTitle>
           </CardHeader>
           <CardContent class="flex items-center justify-between text-xs text-muted-foreground">
-            <span>Workspace principals</span>
+            <span>Workspace collaborators</span>
             <Link href="/members" class="text-foreground underline underline-offset-4">Manage</Link>
           </CardContent>
         </Card>
       </div>
 
-      <!-- Recent Redacted Audit Events (no nested Card) -->
+      <!-- Recent Activity (no nested Card) -->
       <section class="flex flex-col gap-3">
         <div class="flex items-center justify-between gap-4">
           <div class="flex flex-col gap-1">
             <h2 class="text-base text-foreground">Recent activity</h2>
             <p class="text-sm text-muted-foreground">
-              Latest 5 redacted control-plane events. Passwords, SQL, and row data are never stored.
+              Latest 5 workspace events. Passwords, SQL, and row data are never stored.
             </p>
           </div>
           <Link href="/activity" class="shrink-0 text-sm text-foreground underline underline-offset-4">
@@ -244,7 +317,7 @@ const onDatabaseCreated = (): void => {
               <TableHead>Action</TableHead>
               <TableHead>Target</TableHead>
               <TableHead>Outcome</TableHead>
-              <TableHead>Timestamp</TableHead>
+              <TableHead>When</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -260,7 +333,7 @@ const onDatabaseCreated = (): void => {
             </TableRow>
             <TableRow v-if="props.auditEvents.length === 0">
               <TableCell colspan="4" class="py-6 text-center text-muted-foreground">
-                No audit events recorded yet.
+                No activity recorded yet.
               </TableCell>
             </TableRow>
           </TableBody>
@@ -271,7 +344,10 @@ const onDatabaseCreated = (): void => {
     <CreateDatabaseDialog
       :open="createDialogOpen"
       @update:open="createDialogOpen = $event"
-      @created="onDatabaseCreated"
+      @created="router.reload()"
+      @ready="onDatabaseReady"
     />
+
+    <OneTimeCredentialModal :credential="activeCredential" @dismiss="dismissCredential" />
   </AppLayout>
 </template>
