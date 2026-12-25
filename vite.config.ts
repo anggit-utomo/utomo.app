@@ -6,9 +6,16 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
   resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./app/ui/resources/js', import.meta.url)),
-    },
+    alias: [
+      {
+        find: '@/components',
+        replacement: fileURLToPath(new URL('./app/ui/resources/js/Components', import.meta.url)),
+      },
+      {
+        find: '@',
+        replacement: fileURLToPath(new URL('./app/ui/resources/js', import.meta.url)),
+      },
+    ],
   },
   publicDir: false,
   build: {

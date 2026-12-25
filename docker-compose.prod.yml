@@ -64,6 +64,30 @@ services:
       timeout: 5s
       retries: 5
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: utomo_worker
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - .env.production
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      LOG_HANDLERS: stream
+      CONTROL_DB_HOST: control_plane_pg
+      CONTROL_DB_PORT: "5432"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    command: ["sh", "-c", "./vendor/bin/marko discovery:cache >&2 && exec ./vendor/bin/marko queue:work"]
+    depends_on:
+      control_plane_pg:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   control_plane_pg:
     image: postgres:16-alpine
     container_name: utomo_control_plane_pg
