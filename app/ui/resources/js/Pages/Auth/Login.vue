@@ -84,13 +84,15 @@ const submit = (): void => {
       </CardHeader>
 
       <CardContent class="flex flex-col gap-6">
-        <Alert v-if="statusAlert || emailError" variant="destructive">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <AlertDescription>{{ statusAlert ?? emailError }}</AlertDescription>
-            <Button v-if="needsRefresh" type="button" variant="outline" size="sm" @click="refreshPage">
-              Refresh page
-            </Button>
-          </div>
+        <Alert
+          v-if="statusAlert || emailError"
+          variant="destructive"
+          class="flex flex-wrap items-center justify-between gap-2"
+        >
+          <AlertDescription class="flex-1">{{ statusAlert ?? emailError }}</AlertDescription>
+          <Button v-if="needsRefresh" type="button" variant="outline" size="sm" class="shrink-0" @click="refreshPage">
+            Refresh page
+          </Button>
         </Alert>
 
         <form class="flex flex-col gap-4" @submit.prevent="submit">

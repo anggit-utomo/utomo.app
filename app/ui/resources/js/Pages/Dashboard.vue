@@ -132,16 +132,14 @@ const onDatabaseCreated = (): void => {
   <AppLayout active-nav="dashboard" :plan-label="planLabel">
     <div class="flex flex-col gap-6">
       <!-- Conditional Status Banners -->
-      <Alert v-if="!props.emailVerified">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <AlertDescription>
-            Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 20 slot.
-          </AlertDescription>
-          <Button variant="outline" size="sm" :disabled="resending" @click="resendVerification">
-            <Spinner v-if="resending" data-icon="inline-start" />
-            <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
-          </Button>
-        </div>
+      <Alert v-if="!props.emailVerified" class="flex flex-wrap items-center justify-between gap-3">
+        <AlertDescription class="flex-1">
+          Email unverified. Verify your email address via the link sent to your inbox before claiming a Founding 20 slot.
+        </AlertDescription>
+        <Button variant="outline" size="sm" class="shrink-0" :disabled="resending" @click="resendVerification">
+          <Spinner v-if="resending" data-icon="inline-start" />
+          <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
+        </Button>
       </Alert>
 
       <Alert v-if="props.admissionPaused" variant="destructive">

@@ -174,16 +174,14 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
         <AlertDescription>{{ props.membersError }}</AlertDescription>
       </Alert>
 
-      <Alert v-if="latestAcceptUrl">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="flex min-w-0 flex-col gap-1">
-            <AlertDescription>
-              Share this single-use invitation link (shown once):
-            </AlertDescription>
-            <span class="truncate font-mono text-xs text-foreground">{{ latestAcceptUrl }}</span>
-          </div>
-          <CopyButton :value="latestAcceptUrl" label="Copy invitation link" />
+      <Alert v-if="latestAcceptUrl" class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <AlertDescription>
+            Share this single-use invitation link (shown once):
+          </AlertDescription>
+          <span class="truncate font-mono text-xs text-foreground">{{ latestAcceptUrl }}</span>
         </div>
+        <CopyButton :value="latestAcceptUrl" label="Copy invitation link" />
       </Alert>
 
       <!-- Active Members Table -->
