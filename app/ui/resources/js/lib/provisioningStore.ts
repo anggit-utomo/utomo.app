@@ -97,15 +97,14 @@ export const trackProvisioningDatabase = (id: string, generation: number, logica
 
       if (data.status === 'ready') {
         stopTimer(id)
-        const rotRes = await fetch(`/databases/${id}/rotate`, {
+        const credRes = await fetch(`/databases/${id}/initial-credential`, {
           method: 'POST',
-          headers: csrfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }),
-          body: JSON.stringify({ generation: data.generation || generation }),
+          headers: csrfHeaders({ Accept: 'application/json' }),
         })
-        if (rotRes.ok) {
-          job.credential = (await rotRes.json()) as ReadyCredentialPayload
+        if (credRes.ok) {
+          job.credential = (await credRes.json()) as ReadyCredentialPayload
         } else {
-          job.error = 'Open the Connect tab to generate your password.'
+          job.error = 'Initial password expired. Open the Connect tab to generate a new one.'
         }
         job.status = 'ready'
         job.logicalName = data.logical_name || logicalName

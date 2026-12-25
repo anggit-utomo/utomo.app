@@ -17,8 +17,11 @@ use App\Ui\Contract\UiViewModelBuilderInterface;
 use App\Ui\Http\Middleware\CsrfMiddleware;
 use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use DateTimeImmutable;
+use Marko\Cache\Contracts\CacheInterface;
 use Marko\Config\ConfigRepositoryInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
+use Marko\Encryption\Contracts\EncryptorInterface;
+use Marko\Encryption\Exceptions\DecryptionException;
 use Marko\Inertia\Inertia;
 use Marko\RateLimiter\Attributes\RateLimit;
 use Marko\RateLimiter\Middleware\RateLimitMiddleware;
@@ -45,6 +48,8 @@ class DashboardController
         private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly UiViewModelBuilderInterface $viewModels,
         private readonly ConfigRepositoryInterface $config,
+        private readonly CacheInterface $cache,
+        private readonly EncryptorInterface $encryptor,
         private readonly Inertia $inertia,
         private readonly SessionInterface $session,
         private readonly RedirectorInterface $redirector,
@@ -302,6 +307,59 @@ class DashboardController
         }
 
         return Response::json($accepted, 202);
+    }
+
+    #[Post('/databases/{id}/initial-credential', name: 'databases.initial-credential')]
+    public function consumeInitialCredential(string $id): Response
+    {
+        $principalId = $this->resolvePrincipalId();
+        if ($principalId === null) {
+            return Response::json(['error' => 'Unauthenticated.'], 401);
+        }
+
+        $tenantId = $this->resolveTenantId($principalId);
+        if ($tenantId === null) {
+            return Response::json(['error' => 'No tenant found for principal.'], 404);
+        }
+
+        $row = $this->queryBuilder->create()
+            ->table('database_resources')
+            ->select('id', 'logical_name', 'db_name', 'role_name', 'generation', 'status')
+            ->where('id', '=', $id)
+            ->where('tenant_id', '=', $tenantId)
+            ->first();
+
+        if ($row === null) {
+            return Response::json(['error' => 'Database resource not found.'], 404);
+        }
+
+        $cacheKey = sprintf('initial_cred:%s:%s', $tenantId, $id);
+        $ciphertext = $this->cache->get($cacheKey);
+        if (!is_string($ciphertext) || $ciphertext === '') {
+            return Response::json([
+                'error' => 'Initial credential has expired or already been viewed. Use Rotate password to generate a new one.',
+            ], 404);
+        }
+
+        // Consume strictly once.
+        $this->cache->delete($cacheKey);
+
+        $generation = (int) $row['generation'];
+        $aad = sprintf('initial_cred:%s:%s:%d', $tenantId, $id, $generation);
+
+        try {
+            $password = $this->encryptor->decrypt($ciphertext, $aad);
+        } catch (DecryptionException) {
+            return Response::json(['error' => 'Unable to decrypt initial credential.'], 500);
+        }
+
+        $payload = $this->viewModels->oneTimeCredentialPayload($id, 1, $password);
+
+        return Response::json([
+            ...$payload,
+            'logicalName' => (string) $row['logical_name'],
+            'connection' => $this->buildConnectionInfo($row),
+        ]);
     }
 
     #[Post('/databases/{id}/rotate', name: 'databases.rotate')]

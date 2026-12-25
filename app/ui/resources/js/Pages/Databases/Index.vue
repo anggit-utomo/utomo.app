@@ -130,7 +130,7 @@ const filteredDatabases = computed(() => {
             <TableHead>Name</TableHead>
             <TableHead>Status</TableHead>
             <TableHead>Connection</TableHead>
-            <TableHead>Actions</TableHead>
+            <TableHead class="text-right">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -156,7 +156,7 @@ const filteredDatabases = computed(() => {
               />
             </TableCell>
             <TableCell>
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center justify-end gap-2">
                 <Button v-if="db.status === 'ready'" as-child variant="outline" size="sm">
                   <Link :href="`/databases/${db.id}/studio`">Open Studio</Link>
                 </Button>

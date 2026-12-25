@@ -16,9 +16,11 @@ use App\Provisioning\Enum\OperationIntentStatus;
 use App\Provisioning\Exception\ProvisioningException;
 use App\Provisioning\Job\ProvisionDatabaseJob;
 use Marko\Core\Support\JsonEncoder;
+use Marko\Cache\Contracts\CacheInterface;
 use Marko\Database\Connection\TransactionInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Database\Query\Sql;
+use Marko\Encryption\Contracts\EncryptorInterface;
 use Marko\Queue\QueueInterface;
 use Throwable;
 
@@ -43,6 +45,8 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
         private readonly ?StudioAgentAccessInterface $studioAgentAccess = null,
         private readonly string $studioAgentRole = 'utomo_studio_agent',
         private readonly ?AdmissionGateInterface $admissionGate = null,
+        private readonly ?CacheInterface $cache = null,
+        private readonly ?EncryptorInterface $encryptor = null,
     ) {}
 
     /**
@@ -368,6 +372,14 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
                 'one_time_password' => $initialPassword,
             ];
         });
+
+        // Cache initial v1 password encrypted with short TTL for single-use UI retrieval.
+        // Never persisted in PostgreSQL; consumed and deleted on first read.
+        if ($this->cache !== null && $this->encryptor !== null) {
+            $cacheKey = sprintf('initial_cred:%s:%s', $context['tenant_id'], $context['resource_id']);
+            $aad = sprintf('initial_cred:%s:%s:%d', $context['tenant_id'], $context['resource_id'], $context['generation']);
+            $this->cache->set($cacheKey, $this->encryptor->encrypt($initialPassword, $aad), 300);
+        }
 
         return $completed;
     }
