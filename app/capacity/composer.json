@@ -1,0 +1,36 @@
+{
+    "name": "app/capacity",
+    "description": "Per-node capacity accounting and fail-closed Admission Gate module (I03, DL-912)",
+    "license": "MIT",
+    "type": "marko-module",
+    "require": {
+        "php": "^8.5.13",
+        "marko/core": "*",
+        "marko/config": "*",
+        "marko/database": "*"
+    },
+    "require-dev": {
+        "marko/testing": "*",
+        "pestphp/pest": "^5.3"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\Capacity\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Capacity\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}

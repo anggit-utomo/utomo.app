@@ -6,6 +6,7 @@ namespace App\Provisioning\Service;
 
 use App\Audit\Contract\AuditLoggerInterface;
 use App\Audit\Contract\MembershipCheckerInterface;
+use App\Capacity\Contract\AdmissionGateInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
 use App\Provisioning\Contract\ProvisioningDriverInterface;
 use App\Provisioning\Contract\StudioAgentAccessInterface;
@@ -41,6 +42,7 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
         private readonly ?QueueInterface $queue = null,
         private readonly ?StudioAgentAccessInterface $studioAgentAccess = null,
         private readonly string $studioAgentRole = 'utomo_studio_agent',
+        private readonly ?AdmissionGateInterface $admissionGate = null,
     ) {}
 
     /**
@@ -88,6 +90,7 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
             $payloadFingerprint,
         ): array {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
+            $this->admissionGate?->assertAdmissible();
 
             // Serialize first-time idempotency inserts for the same scope+key (PostgreSQL advisory lock).
             $lockKey = self::IDEMPOTENCY_LOCK_NAMESPACE + (abs(crc32($tenantId . ':' . $principalId . ':' . $keyDigest)) % 100000);

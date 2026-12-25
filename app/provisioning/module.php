@@ -50,6 +50,7 @@ return [
         ],
         ProvisioningCoordinator::class => [
             'studioAgentRole' => fn (ContainerInterface $container): string => (string) $container->get(ConfigRepositoryInterface::class)->get('studio.agent.username'),
+            'admissionGate' => fn (ContainerInterface $container): \App\Capacity\Contract\AdmissionGateInterface => $container->get(\App\Capacity\Contract\AdmissionGateInterface::class),
         ],
         StudioLimitsResolver::class => [
             'freeLimits' => fn (ContainerInterface $container): array => (array) $container->get(ConfigRepositoryInterface::class)->get('studio.limits.free'),
