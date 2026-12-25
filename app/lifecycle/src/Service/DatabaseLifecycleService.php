@@ -9,6 +9,7 @@ use App\Audit\Contract\MembershipCheckerInterface;
 use App\Lifecycle\Contract\DatabaseLifecycleServiceInterface;
 use App\Lifecycle\Exception\LifecycleException;
 use App\Provisioning\Contract\ProvisioningDriverInterface;
+use App\Provisioning\Contract\StudioAgentAccessInterface;
 use App\Provisioning\Enum\DatabaseResourceStatus;
 use App\Provisioning\Enum\EvidenceType;
 use App\Provisioning\Enum\OperationIntentStatus;
@@ -30,6 +31,8 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
         private readonly MembershipCheckerInterface $membershipChecker,
         private readonly AuditLoggerInterface $auditLogger,
         private readonly ProvisioningDriverInterface $driver,
+        private readonly ?StudioAgentAccessInterface $studioAgentAccess = null,
+        private readonly string $studioAgentRole = 'utomo_studio_agent',
     ) {}
 
     /**
@@ -43,6 +46,9 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
         }
 
         $this->driver->setLoginEnabled($resource['role_name'], false);
+        if ($this->studioAgentAccess !== null && $this->studioAgentRole !== '') {
+            $this->studioAgentAccess->revokeStudioAgent($resource['db_name'], $resource['role_name'], $this->studioAgentRole);
+        }
         $terminated = $this->driver->terminateActiveSessions($resource['db_name'], $resource['role_name']);
         $activeAfter = $this->pollUntilZero($resource['db_name'], $resource['role_name']);
 
@@ -82,6 +88,9 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
         }
 
         $this->driver->setLoginEnabled($resource['role_name'], true);
+        if ($this->studioAgentAccess !== null && $this->studioAgentRole !== '') {
+            $this->studioAgentAccess->grantStudioAgent($resource['db_name'], $resource['role_name'], $this->studioAgentRole);
+        }
 
         $this->transactions->transaction(function () use ($tenantId, $principalId, $databaseResourceId, $generation): void {
             $this->membershipChecker->assertMembership($principalId, $tenantId);
@@ -137,6 +146,9 @@ class DatabaseLifecycleService implements DatabaseLifecycleServiceInterface
         $deprovisionStarted = false;
         try {
             $this->driver->setLoginEnabled($resource['role_name'], false);
+            if ($this->studioAgentAccess !== null && $this->studioAgentRole !== '') {
+                $this->studioAgentAccess->revokeStudioAgent($resource['db_name'], $resource['role_name'], $this->studioAgentRole);
+            }
             $terminated = $this->driver->terminateActiveSessions($resource['db_name'], $resource['role_name']);
             $activeAfter = $this->pollUntilZero($resource['db_name'], $resource['role_name']);
             if ($activeAfter > 0) {

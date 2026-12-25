@@ -21,7 +21,7 @@ it('binds every app module Contract interface in the DI container', function ():
     foreach ($contractFiles as $file) {
         $relative = substr($file, strlen($root . '/app/'));
         if (preg_match('#^([^/]+)/src/Contract/([^/]+)\.php$#', $relative, $matches) === 1) {
-            $module = ucfirst($matches[1]);
+            $module = str_replace(' ', '', ucwords(str_replace('-', ' ', $matches[1])));
             $interfaces[] = sprintf('App\\%s\\Contract\\%s', $module, $matches[2]);
         }
     }

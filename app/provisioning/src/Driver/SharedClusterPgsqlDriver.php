@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Provisioning\Driver;
 
 use App\Provisioning\Contract\ProvisioningDriverInterface;
+use App\Provisioning\Contract\StudioAgentAccessInterface;
 use App\Provisioning\Exception\ProvisioningException;
 use Closure;
 use PDO;
@@ -14,7 +15,7 @@ use Throwable;
  * PA-D02-02 provisioning driver: dedicated database + least-privilege role per tenant
  * on a shared PostgreSQL 16 cluster.
  */
-class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
+class SharedClusterPgsqlDriver implements ProvisioningDriverInterface, StudioAgentAccessInterface
 {
     private const string IDENTIFIER_PATTERN = '/^[a-z][a-z0-9_]{2,62}$/';
 
@@ -212,6 +213,76 @@ class SharedClusterPgsqlDriver implements ProvisioningDriverInterface
             $admin->exec(sprintf('DROP ROLE IF EXISTS %s', $this->quoteIdentifier($roleName)));
         } catch (Throwable $exception) {
             throw ProvisioningException::driverFailure('deprovision', $exception);
+        }
+    }
+
+    public function ensureStudioAgentRole(string $agentRole, string $agentPassword): void
+    {
+        $this->assertValidIdentifier($agentRole);
+
+        try {
+            $admin = $this->adminConnection();
+            $quotedAgent = $this->quoteIdentifier($agentRole);
+            $quotedPassword = $admin->quote($agentPassword);
+
+            $existsStmt = $admin->prepare('SELECT 1 FROM pg_roles WHERE rolname = :role_name LIMIT 1');
+            $existsStmt->execute(['role_name' => $agentRole]);
+            $exists = $existsStmt->fetchColumn() !== false;
+
+            if (!$exists) {
+                $admin->exec(
+                    sprintf(
+                        'CREATE ROLE %s WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD %s',
+                        $quotedAgent,
+                        $quotedPassword,
+                    ),
+                );
+
+                return;
+            }
+
+            $admin->exec(
+                sprintf(
+                    'ALTER ROLE %s WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD %s',
+                    $quotedAgent,
+                    $quotedPassword,
+                ),
+            );
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure(
+                operation: 'ensure_studio_agent_role',
+                sanitizedContext: $this->redactSecret($exception->getMessage(), $agentPassword),
+            );
+        }
+    }
+
+    public function grantStudioAgent(string $dbName, string $tenantRole, string $agentRole): void
+    {
+        $this->assertValidIdentifier($dbName);
+        $this->assertValidIdentifier($tenantRole);
+        $this->assertValidIdentifier($agentRole);
+
+        try {
+            $admin = $this->adminConnection();
+            $admin->exec(sprintf('GRANT CONNECT ON DATABASE %s TO %s', $this->quoteIdentifier($dbName), $this->quoteIdentifier($agentRole)));
+            $admin->exec(sprintf('GRANT %s TO %s', $this->quoteIdentifier($tenantRole), $this->quoteIdentifier($agentRole)));
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('grant_studio_agent', $exception);
+        }
+    }
+
+    public function revokeStudioAgent(string $dbName, string $tenantRole, string $agentRole): void
+    {
+        $this->assertValidIdentifier($dbName);
+        $this->assertValidIdentifier($tenantRole);
+        $this->assertValidIdentifier($agentRole);
+
+        try {
+            $admin = $this->adminConnection();
+            $admin->exec(sprintf('REVOKE %s FROM %s', $this->quoteIdentifier($tenantRole), $this->quoteIdentifier($agentRole)));
+            $admin->exec(sprintf('REVOKE CONNECT ON DATABASE %s FROM %s', $this->quoteIdentifier($dbName), $this->quoteIdentifier($agentRole)));
+        } catch (Throwable $exception) {
+            throw ProvisioningException::driverFailure('revoke_studio_agent', $exception);
         }
     }
 

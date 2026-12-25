@@ -8,6 +8,7 @@ use App\Audit\Contract\AuditLoggerInterface;
 use App\Audit\Contract\MembershipCheckerInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
 use App\Provisioning\Contract\ProvisioningDriverInterface;
+use App\Provisioning\Contract\StudioAgentAccessInterface;
 use App\Provisioning\Enum\DatabaseResourceStatus;
 use App\Provisioning\Enum\EvidenceType;
 use App\Provisioning\Enum\OperationIntentStatus;
@@ -38,6 +39,8 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
         private readonly AuditLoggerInterface $auditLogger,
         private readonly ProvisioningDriverInterface $driver,
         private readonly ?QueueInterface $queue = null,
+        private readonly ?StudioAgentAccessInterface $studioAgentAccess = null,
+        private readonly string $studioAgentRole = 'utomo_studio_agent',
     ) {}
 
     /**
@@ -288,6 +291,10 @@ class ProvisioningCoordinator implements ProvisioningCoordinatorInterface
 
             if (!$connected) {
                 throw ProvisioningException::ambiguousOutcome($intentId, 'Connectivity check failed after provision call.');
+            }
+
+            if ($this->studioAgentAccess !== null && $this->studioAgentRole !== '') {
+                $this->studioAgentAccess->grantStudioAgent($context['db_name'], $context['role_name'], $this->studioAgentRole);
             }
         } catch (Throwable $exception) {
             return $this->markOutcomeUnknown($context, $exception->getMessage());
