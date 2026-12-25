@@ -208,9 +208,10 @@ class StudioController
             return Response::json(['error' => $ctx['error'] ?? 'Unauthenticated.'], $ctx === null ? 401 : 404);
         }
 
-        $executionMode = $mode === 'read_write'
-            ? SqlExecutionMode::ReadWrite
-            : SqlExecutionMode::ReadOnly;
+        $executionMode = SqlExecutionMode::tryFrom($mode);
+        if ($executionMode === null) {
+            return Response::json(['error' => sprintf('Invalid SQL execution mode "%s". Allowed values: read_only, read_write.', $mode)], 422);
+        }
 
         try {
             return Response::json(

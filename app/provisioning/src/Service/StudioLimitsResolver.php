@@ -13,6 +13,7 @@ class StudioLimitsResolver implements StudioLimitsResolverInterface
     /**
      * @param array{statement_timeout_ms: int, max_rows: int, replication_insights: bool} $freeLimits
      * @param array{statement_timeout_ms: int, max_rows: int, replication_insights: bool} $founding50Limits
+     * @param array{statement_timeout_ms: int, max_rows: int, replication_insights: bool} $proLimits
      */
     public function __construct(
         private readonly QueryBuilderFactoryInterface $queryBuilder,
@@ -26,10 +27,24 @@ class StudioLimitsResolver implements StudioLimitsResolverInterface
             'max_rows' => 1000,
             'replication_insights' => true,
         ],
+        private readonly array $proLimits = [
+            'statement_timeout_ms' => 15000,
+            'max_rows' => 1000,
+            'replication_insights' => true,
+        ],
     ) {}
 
-    public function resolveForTenant(string $tenantId): StudioLimits
+    public function resolveForTenant(string $tenantId, bool $hasActiveProSubscription = false): StudioLimits
     {
+        if ($hasActiveProSubscription) {
+            return new StudioLimits(
+                plan: 'pro',
+                statementTimeoutMs: $this->proLimits['statement_timeout_ms'],
+                maxRows: $this->proLimits['max_rows'],
+                replicationInsights: $this->proLimits['replication_insights'],
+            );
+        }
+
         $allocation = $this->queryBuilder->create()
             ->table('founding50_allocations')
             ->select('status')

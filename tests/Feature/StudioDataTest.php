@@ -38,6 +38,8 @@ it('allows keyed mutations, blocks mutations on tables without stable unique key
         $pdo->exec('CREATE TABLE items (id SERIAL PRIMARY KEY, secret_note TEXT NOT NULL)');
         $pdo->exec('CREATE TABLE unkeyed_log (message TEXT)');
         $pdo->exec("INSERT INTO unkeyed_log (message) VALUES ('hello')");
+        $pdo->exec('CREATE TABLE expr_unique (tenant_code TEXT NOT NULL, email TEXT)');
+        $pdo->exec('CREATE UNIQUE INDEX idx_expr_unique ON expr_unique (tenant_code, lower(email))');
 
         $manager = new class($pdo) implements StudioConnectionManagerInterface {
             public function __construct(private readonly PDO $pdo) {}
@@ -95,6 +97,11 @@ it('allows keyed mutations, blocks mutations on tables without stable unique key
             ->toThrow(StudioDataException::class);
         expect(fn () => $browser->deleteRow('t1', 'p1', 'r1', 1, 'public', 'unkeyed_log', ['message' => 'hello']))
             ->toThrow(StudioDataException::class);
+
+        // Expression-based unique index must NOT be treated as a stable unique row key.
+        $exprTable = $browser->browseRows('t1', 'p1', 'r1', 1, 'public', 'expr_unique');
+        expect($exprTable['read_only'])->toBeTrue()
+            ->and($exprTable['key_columns'])->toBe([]);
 
         // Audit metadata never leaks raw row values.
         $auditJson = json_encode($audits, JSON_THROW_ON_ERROR);

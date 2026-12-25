@@ -165,43 +165,43 @@ class PgsqlDataBrowser implements DataBrowserInterface
         }
 
         /** @var int $affected */
-        $affected = $this->connectionManager->withTenantConnection(
-            $tenantId,
-            $principalId,
-            $databaseResourceId,
-            $generation,
-            function (PDO $pdo) use ($schema, $table, $keyValues, $changes): int {
-                $keyCols = $this->assertAndResolveKey($pdo, $schema, $table, $keyValues);
+        try {
+            $affected = $this->connectionManager->withTenantConnection(
+                $tenantId,
+                $principalId,
+                $databaseResourceId,
+                $generation,
+                function (PDO $pdo) use ($schema, $table, $keyValues, $changes): int {
+                    $keyCols = $this->assertAndResolveKey($pdo, $schema, $table, $keyValues);
 
-                $setClauses = [];
-                $bindings = [];
-                $i = 0;
-                foreach ($changes as $col => $value) {
-                    $param = ':s' . $i++;
-                    $setClauses[] = sprintf('"%s" = %s', $col, $param);
-                    $bindings[$param] = $value;
-                }
+                    $setClauses = [];
+                    $bindings = [];
+                    $i = 0;
+                    foreach ($changes as $col => $value) {
+                        $param = ':s' . $i++;
+                        $setClauses[] = sprintf('"%s" = %s', $col, $param);
+                        $bindings[$param] = $value;
+                    }
 
-                $whereClauses = [];
-                $j = 0;
-                foreach ($keyCols as $col) {
-                    $param = ':k' . $j++;
-                    $whereClauses[] = sprintf('"%s" = %s', $col, $param);
-                    $bindings[$param] = $keyValues[$col];
-                }
+                    [$whereSql, $keyBindings] = $this->buildKeyWhereClause($keyCols, $keyValues);
+                    $bindings = [...$bindings, ...$keyBindings];
 
-                $stmt = $pdo->prepare(sprintf(
-                    'UPDATE "%s"."%s" SET %s WHERE %s',
-                    $schema,
-                    $table,
-                    implode(', ', $setClauses),
-                    implode(' AND ', $whereClauses),
-                ));
-                $stmt->execute($bindings);
+                    $stmt = $pdo->prepare(sprintf(
+                        'UPDATE "%s"."%s" SET %s WHERE %s',
+                        $schema,
+                        $table,
+                        implode(', ', $setClauses),
+                        $whereSql,
+                    ));
+                    $stmt->execute($bindings);
 
-                return $stmt->rowCount();
-            },
-        );
+                    return $stmt->rowCount();
+                },
+            );
+        } catch (\Throwable $exception) {
+            $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.update', 0, 'failed');
+            throw $exception;
+        }
 
         $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.update', $affected);
 
@@ -221,38 +221,53 @@ class PgsqlDataBrowser implements DataBrowserInterface
         $this->assertValidIdentifier($table);
 
         /** @var int $affected */
-        $affected = $this->connectionManager->withTenantConnection(
-            $tenantId,
-            $principalId,
-            $databaseResourceId,
-            $generation,
-            function (PDO $pdo) use ($schema, $table, $keyValues): int {
-                $keyCols = $this->assertAndResolveKey($pdo, $schema, $table, $keyValues);
+        try {
+            $affected = $this->connectionManager->withTenantConnection(
+                $tenantId,
+                $principalId,
+                $databaseResourceId,
+                $generation,
+                function (PDO $pdo) use ($schema, $table, $keyValues): int {
+                    $keyCols = $this->assertAndResolveKey($pdo, $schema, $table, $keyValues);
+                    [$whereSql, $bindings] = $this->buildKeyWhereClause($keyCols, $keyValues);
 
-                $whereClauses = [];
-                $bindings = [];
-                $j = 0;
-                foreach ($keyCols as $col) {
-                    $param = ':k' . $j++;
-                    $whereClauses[] = sprintf('"%s" = %s', $col, $param);
-                    $bindings[$param] = $keyValues[$col];
-                }
+                    $stmt = $pdo->prepare(sprintf(
+                        'DELETE FROM "%s"."%s" WHERE %s',
+                        $schema,
+                        $table,
+                        $whereSql,
+                    ));
+                    $stmt->execute($bindings);
 
-                $stmt = $pdo->prepare(sprintf(
-                    'DELETE FROM "%s"."%s" WHERE %s',
-                    $schema,
-                    $table,
-                    implode(' AND ', $whereClauses),
-                ));
-                $stmt->execute($bindings);
-
-                return $stmt->rowCount();
-            },
-        );
+                    return $stmt->rowCount();
+                },
+            );
+        } catch (\Throwable $exception) {
+            $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.delete', 0, 'failed');
+            throw $exception;
+        }
 
         $this->auditMutation($tenantId, $principalId, $databaseResourceId, $generation, 'studio.data.delete', $affected);
 
         return ['affected_rows' => $affected];
+    }
+
+    /**
+     * @param list<string> $keyCols
+     * @param array<string, mixed> $keyValues
+     * @return array{0: string, 1: array<string, mixed>}
+     */
+    private function buildKeyWhereClause(array $keyCols, array $keyValues): array
+    {
+        $whereClauses = [];
+        $bindings = [];
+        foreach ($keyCols as $index => $col) {
+            $param = ':k' . $index;
+            $whereClauses[] = sprintf('"%s" = %s', $col, $param);
+            $bindings[$param] = $keyValues[$col];
+        }
+
+        return [implode(' AND ', $whereClauses), $bindings];
     }
 
     /**
@@ -296,9 +311,9 @@ class PgsqlDataBrowser implements DataBrowserInterface
             . "JOIN unnest(i.indkey) AS k2(attnum) ON TRUE "
             . "JOIN pg_attribute a2 ON a2.attrelid = t.oid AND a2.attnum = k2.attnum "
             . "WHERE n.nspname = :schema AND t.relname = :table "
-            . "AND i.indisunique = TRUE AND i.indisvalid = TRUE AND i.indpred IS NULL "
+            . "AND i.indisunique = TRUE AND i.indisvalid = TRUE AND i.indpred IS NULL AND i.indexprs IS NULL "
             . "GROUP BY i.indexrelid, i.indisprimary, i.indkey, t.oid "
-            . "HAVING BOOL_AND(a2.attnotnull) = TRUE "
+            . "HAVING BOOL_AND(a2.attnotnull) = TRUE AND COUNT(a2.attnum) = i.indnkeyatts "
             . "ORDER BY i.indisprimary DESC, i.indexrelid ASC "
             . "LIMIT 1",
         );
@@ -348,6 +363,7 @@ class PgsqlDataBrowser implements DataBrowserInterface
         int $generation,
         string $action,
         int $affectedRows,
+        string $outcome = 'succeeded',
     ): void {
         $this->auditLogger->record(
             id: self::uuidV4(),
@@ -357,7 +373,7 @@ class PgsqlDataBrowser implements DataBrowserInterface
             targetType: 'database_resource',
             targetId: $resourceId,
             targetGeneration: $generation,
-            outcome: 'succeeded',
+            outcome: $outcome,
             metadata: [
                 'resource_id' => $resourceId,
                 'generation' => $generation,

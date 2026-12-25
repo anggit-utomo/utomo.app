@@ -8,6 +8,7 @@ use App\Provisioning\Contract\StudioConnectionManagerInterface;
 use App\Provisioning\Contract\StudioLimitsResolverInterface;
 use App\StudioInsights\Contract\InsightsReaderInterface;
 use App\StudioInsights\ValueObject\TruthfulMetric;
+use Marko\Database\Query\QueryBuilderFactoryInterface;
 use PDO;
 use PDOException;
 use Throwable;
@@ -17,6 +18,7 @@ class PgsqlInsightsReader implements InsightsReaderInterface
     public function __construct(
         private readonly StudioConnectionManagerInterface $connectionManager,
         private readonly StudioLimitsResolverInterface $limitsResolver,
+        private readonly ?QueryBuilderFactoryInterface $queryBuilder = null,
     ) {}
 
     public function readInsights(
@@ -49,8 +51,16 @@ class PgsqlInsightsReader implements InsightsReaderInterface
                 }
 
                 // 2. Scoped pg_stat_activity (never expose other tenants or raw query text).
+                // Separate COUNT(*) query so active_connections is never artificially capped at 50.
                 $sessions = [];
                 try {
+                    $countVal = $pdo->query(
+                        'SELECT COUNT(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()',
+                    )->fetchColumn();
+                    $activeConnMetric = $countVal === false
+                        ? TruthfulMetric::unknown('count_unavailable')
+                        : TruthfulMetric::value((int) $countVal, 'connections');
+
                     $stmt = $pdo->query(
                         "SELECT "
                         . "  COALESCE(application_name, '') AS application_name, "
@@ -74,7 +84,6 @@ class PgsqlInsightsReader implements InsightsReaderInterface
                         );
                         $sessions = $rows;
                     }
-                    $activeConnMetric = TruthfulMetric::value(count($sessions), 'connections');
                 } catch (PDOException $exception) {
                     $activeConnMetric = (string) $exception->getCode() === '42501'
                         ? TruthfulMetric::denied('insufficient_privilege')
@@ -91,6 +100,9 @@ class PgsqlInsightsReader implements InsightsReaderInterface
             },
         );
 
+        // Backup verification status from control-plane records (never fake 0).
+        $backupMetric = $this->readBackupStatus($tenantId, $databaseResourceId, $generation);
+
         // DL-381 / DL-535: Free tier excludes read replicas — never return fake 0.
         $replicationMetric = $limits->replicationInsights
             ? TruthfulMetric::absent('no_replica_configured')
@@ -100,8 +112,35 @@ class PgsqlInsightsReader implements InsightsReaderInterface
             'plan' => $limits->plan,
             'database_size_bytes' => $metrics['database_size_bytes']->toArray(),
             'active_connections' => $metrics['active_connections']->toArray(),
+            'backup_status' => $backupMetric->toArray(),
             'replication_lag' => $replicationMetric->toArray(),
             'sessions' => $metrics['sessions'],
         ];
+    }
+
+    private function readBackupStatus(string $tenantId, string $resourceId, int $generation): TruthfulMetric
+    {
+        if ($this->queryBuilder === null) {
+            return TruthfulMetric::unknown('backup_repository_unavailable');
+        }
+
+        try {
+            $latest = $this->queryBuilder->create()
+                ->table('backup_artifacts')
+                ->select('status')
+                ->where('tenant_id', '=', $tenantId)
+                ->where('database_resource_id', '=', $resourceId)
+                ->where('generation', '=', $generation)
+                ->orderBy('created_at', 'DESC')
+                ->first();
+
+            if ($latest === null) {
+                return TruthfulMetric::absent('no_backup_recorded');
+            }
+
+            return TruthfulMetric::value((string) $latest['status']);
+        } catch (Throwable) {
+            return TruthfulMetric::unknown('backup_query_failed');
+        }
     }
 }

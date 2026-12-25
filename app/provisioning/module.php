@@ -54,6 +54,7 @@ return [
         StudioLimitsResolver::class => [
             'freeLimits' => fn (ContainerInterface $container): array => (array) $container->get(ConfigRepositoryInterface::class)->get('studio.limits.free'),
             'founding50Limits' => fn (ContainerInterface $container): array => (array) $container->get(ConfigRepositoryInterface::class)->get('studio.limits.founding_50'),
+            'proLimits' => fn (ContainerInterface $container): array => (array) $container->get(ConfigRepositoryInterface::class)->get('studio.limits.pro'),
         ],
         StudioConnectionManager::class => [
             'agentUsername' => fn (ContainerInterface $container): string => (string) $container->get(ConfigRepositoryInterface::class)->get('studio.agent.username'),

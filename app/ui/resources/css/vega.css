@@ -1,5 +1,26 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
 /*
  * utomo.app Vega Design System Tokens (see ../../DESIGN.md)
  * - Soft grey ground (#f9f9f9), white raised surfaces (#ffffff), one black primary action (#202020)
@@ -65,6 +86,12 @@
   --border: #313131;
   --input: #222222;
   --ring: #7b7b7b;
+  --vega-positive-bg: #052e16;
+  --vega-positive-fg: #86efac;
+  --vega-warning-bg: #451a03;
+  --vega-warning-fg: #fcd34d;
+  --vega-neutral-bg: #27272a;
+  --vega-neutral-fg: #d4d4d8;
 }
 
 .dark .vega-surface,
@@ -124,6 +151,34 @@ pre,
   box-shadow: 0 0 0 1px rgb(32 32 32 / 0.07),
     0 1px 2px 0 rgb(32 32 32 / 0.14),
     0 6px 8px -4px rgb(32 32 32 / 0.14);
+}
+
+.dark .shadow-button {
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--secondary) 88%, white), 0 1px 2px 0 rgb(0 0 0 / 0.5);
+}
+
+.dark .shadow-primary {
+  box-shadow: 0 0 0 0.5px var(--primary), 0 1px 2px 0 rgb(0 0 0 / 0.5);
+}
+
+.dark .shadow-badge {
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, currentColor 34%, #000), 0 1px 2px 0 rgb(0 0 0 / 0.5);
+}
+
+.dark .shadow-table {
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+}
+
+.dark .shadow-card {
+  box-shadow: 0 0 0 0.5px #3a3a3a, 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 3px 4px -2px rgb(0 0 0 / 0.4);
+}
+
+.dark .shadow-menu {
+  box-shadow: 0 0 0 0.5px #484848, 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 4px 8px -4px rgb(0 0 0 / 0.5);
+}
+
+.dark .shadow-modal {
+  box-shadow: 0 0 0 0.5px #484848, 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 6px 8px -4px rgb(0 0 0 / 0.5);
 }
 
 .field-surface {
