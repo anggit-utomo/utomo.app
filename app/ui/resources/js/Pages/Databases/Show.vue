@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
+import { RefreshCw } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
@@ -91,7 +92,19 @@ const props = defineProps<{
 }>()
 
 const activeTab = ref<'connect' | 'settings'>('connect')
+const checkingStatus = ref(false)
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
+
+const checkStatus = (): void => {
+  if (checkingStatus.value) return
+  checkingStatus.value = true
+  router.reload({
+    only: ['database'],
+    onFinish: () => {
+      checkingStatus.value = false
+    },
+  })
+}
 const studioContext = computed(() =>
   props.database
     ? {
@@ -220,21 +233,41 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
         <span class="font-mono text-foreground">{{ props.database.logical_name }}</span>
       </div>
 
-      <!-- Header -->
+      <!-- Header (Neon-style: one clear DB status, no internal gen jargon) -->
       <div class="flex flex-wrap items-center justify-between gap-4">
-        <div class="flex flex-wrap items-center gap-3">
-          <h1 class="font-mono text-2xl tracking-[-0.01em] text-foreground">
-            {{ props.database.logical_name }}
-          </h1>
-          <span class="text-xs tabular-nums text-muted-foreground">gen {{ props.database.generation }}</span>
-          <StatusBadge :badge="props.database.badge" />
-          <StatusBadge
-            :badge="
-              props.database.activated
-                ? { key: 'connected', label: 'Connected', tone: 'positive', description: 'External app connection observed.' }
-                : { key: 'not_connected', label: 'Not connected yet', tone: 'neutral', description: 'Waiting for your first app connection.' }
-            "
-          />
+        <div class="flex flex-col gap-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h1 class="font-mono text-2xl tracking-[-0.01em] text-foreground">
+              {{ props.database.logical_name }}
+            </h1>
+            <StatusBadge :badge="props.database.badge" />
+          </div>
+
+          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span
+              class="inline-block size-1.5 rounded-full"
+              :class="props.database.activated ? 'bg-emerald-600' : 'bg-muted-foreground/40'"
+            />
+            <span>
+              {{
+                props.database.activated
+                  ? `Connected · first app seen ${formatRelativeTimestamp(props.database.activated_at)}`
+                  : 'No app connected yet'
+              }}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label="Check connection status"
+              title="Check connection status"
+              class="size-6"
+              :disabled="checkingStatus"
+              @click="checkStatus"
+            >
+              <RefreshCw class="size-3" :class="{ 'animate-spin': checkingStatus }" />
+            </Button>
+          </div>
         </div>
 
         <Button v-if="props.database.status === 'ready'" as-child>
@@ -328,19 +361,6 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
               <ConnectionSnippets :connection="props.connection" />
             </CardContent>
           </Card>
-
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <p class="text-xs text-muted-foreground">
-              {{
-                props.database.activated
-                  ? `First app connection observed ${formatFullTimestamp(props.database.activated_at)}.`
-                  : 'Waiting for your first app connection. Activity inside Database Studio does not count as an app connection.'
-              }}
-            </p>
-            <Button variant="ghost" size="sm" @click="router.reload({ only: ['database'] })">
-              Check status
-            </Button>
-          </div>
         </TabsContent>
 
         <!-- SETTINGS TAB -->

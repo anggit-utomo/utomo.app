@@ -98,9 +98,6 @@ const logout = (): void => {
             <span class="truncate font-mono text-xs text-foreground">
               {{ studioContext.logicalName }}
             </span>
-            <span class="shrink-0 text-xs tabular-nums text-muted-foreground">
-              gen {{ studioContext.generation }}
-            </span>
             <StatusBadge :badge="studioContext.badge" />
           </div>
         </div>
