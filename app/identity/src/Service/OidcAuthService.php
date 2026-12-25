@@ -112,9 +112,8 @@ class OidcAuthService implements OidcAuthServiceInterface
         }
         $normalizedEmail = strtolower(trim($identity->email));
 
-        $deniedAudit = null;
-        /** @var array{principal_id: string, tenant_id: string|null, linked: bool, created: bool}|null $resolved */
-        $resolved = $this->transactions->transaction(function () use ($identity, $normalizedEmail, &$deniedAudit): ?array {
+        /** @var array{status: string, principal_id: ?string, tenant_id: ?string, linked: bool, created: bool, reason_code: ?string} $resolved */
+        $resolved = $this->transactions->transaction(function () use ($identity, $normalizedEmail): array {
             $existingLink = $this->queryBuilder->create()
                 ->table('oidc_identities')
                 ->select('principal_id')
@@ -128,10 +127,12 @@ class OidcAuthService implements OidcAuthServiceInterface
                 $tenantId = $this->findPrimaryTenantId($principalId);
 
                 return [
+                    'status' => 'ok',
                     'principal_id' => $principalId,
                     'tenant_id' => $tenantId,
                     'linked' => false,
                     'created' => false,
+                    'reason_code' => null,
                 ];
             }
 
@@ -149,15 +150,14 @@ class OidcAuthService implements OidcAuthServiceInterface
 
                 // Dual-verified safe account linking: BOTH sides must be verified.
                 if (!$localVerified || !$identity->emailVerified) {
-                    if ($tenantId !== null) {
-                        $deniedAudit = [
-                            'tenant_id' => $tenantId,
-                            'principal_id' => $principalId,
-                            'reason_code' => !$localVerified ? 'local_email_unverified' : 'provider_email_unverified',
-                        ];
-                    }
-
-                    return null;
+                    return [
+                        'status' => 'denied',
+                        'principal_id' => $principalId,
+                        'tenant_id' => $tenantId,
+                        'linked' => false,
+                        'created' => false,
+                        'reason_code' => !$localVerified ? 'local_email_unverified' : 'provider_email_unverified',
+                    ];
                 }
 
                 $this->queryBuilder->create()
@@ -172,10 +172,12 @@ class OidcAuthService implements OidcAuthServiceInterface
                     ]);
 
                 return [
+                    'status' => 'ok',
                     'principal_id' => $principalId,
                     'tenant_id' => $tenantId,
                     'linked' => true,
                     'created' => false,
+                    'reason_code' => null,
                 ];
             }
 
@@ -205,26 +207,28 @@ class OidcAuthService implements OidcAuthServiceInterface
                 ]);
 
             return [
+                'status' => 'ok',
                 'principal_id' => $signupResult['principal_id'],
                 'tenant_id' => $signupResult['tenant_id'],
                 'linked' => false,
                 'created' => true,
+                'reason_code' => null,
             ];
         });
 
-        if ($resolved === null) {
-            if ($deniedAudit !== null) {
+        if ($resolved['status'] === 'denied') {
+            if ($resolved['tenant_id'] !== null && $resolved['principal_id'] !== null && $resolved['reason_code'] !== null) {
                 $this->audit->record(
                     id: Uuid::v4(),
-                    tenantId: $deniedAudit['tenant_id'],
-                    principalId: $deniedAudit['principal_id'],
+                    tenantId: $resolved['tenant_id'],
+                    principalId: $resolved['principal_id'],
                     action: 'auth.oidc_link_denied',
                     targetType: 'oidc_identity',
                     targetId: $provider->value,
                     targetGeneration: null,
                     outcome: 'denied',
                     metadata: [
-                        'reason_code' => $deniedAudit['reason_code'],
+                        'reason_code' => $resolved['reason_code'],
                         'method' => $provider->value,
                     ],
                 );
