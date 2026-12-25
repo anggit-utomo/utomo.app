@@ -107,12 +107,16 @@ fi
 
 quote_env() {
   local val="$1"
-  if [[ "$val" == *"'"* ]]; then
-    echo "ERROR: Values containing single quotes are not supported by Docker Compose env parsing." >&2
-    exit 1
-  fi
   printf "'%s'" "$val"
 }
+
+for _var_name in APP_DOMAIN APP_URL CONTROL_DB_DATABASE CONTROL_DB_USER CONTROL_DB_PASSWORD TENANT_ADMIN_DB_HOST TENANT_ADMIN_DB_USER TENANT_ADMIN_DB_PASSWORD STUDIO_AGENT_DB_USER STUDIO_AGENT_DB_PASSWORD REDIS_PASSWORD ENCRYPTION_KEY URL_SIGNING_KEY BACKUP_ENCRYPTION_KEY MAIL_HOST MAIL_USERNAME MAIL_PASSWORD MAIL_FROM_ADDRESS S3_ENDPOINT S3_BUCKET S3_ACCESS_KEY S3_SECRET_KEY; do
+  _var_val="${!_var_name}"
+  if [[ "$_var_val" == *"'"* ]]; then
+    echo "ERROR: ${_var_name} cannot contain single quotes (') due to Docker Compose env parsing." >&2
+    exit 1
+  fi
+done
 
 umask 077
 cat > "$ENV_FILE" <<EOF

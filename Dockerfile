@@ -28,4 +28,4 @@ COPY --from=assets /app/public/build ./public/build
 
 EXPOSE 8080
 
-CMD ["sh", "-c", "./vendor/bin/marko discovery:cache && exec rr serve -c .rr.yaml -o http.address=0.0.0.0:8080"]
+CMD ["sh", "-c", "./vendor/bin/marko discovery:cache >&2 && exec rr serve -c .rr.yaml -o http.address=0.0.0.0:8080"]

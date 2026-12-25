@@ -10,7 +10,7 @@ Target topology (`ADR 0010`): `1×` Oracle Cloud Always Free `VM.Standard.A1.Fle
 ## Standard Deploy (via GitHub Actions or Manual SSH)
 1. Ensure CI passes on `main` (Pest + `composer audit --locked` + `pnpm build`).
 2. Trigger the `CI / CD` workflow manually (`workflow_dispatch`) to run the `deploy` job.
-3. The deploy job records `.last_deployed_sha`, builds the `app` image, runs `marko db:migrate` **once** (never concurrently per container startup — `ADR 0011`), rebuilds `discovery:cache`, and restarts `app` + `caddy`.
+3. The deploy job records `.last_deployed_sha`, builds the `app` image, runs `marko db:migrate` **once** (never concurrently per container startup — `ADR 0011`), and restarts `app` + `caddy` (which compiles `discovery:cache` on boot before `exec rr serve`).
 4. Verify:
    ```bash
    curl -fsS "https://${APP_DOMAIN}/healthz"
