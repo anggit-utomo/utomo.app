@@ -34,4 +34,22 @@ class TenantAccessDeniedException extends MarkoException
             suggestion: 'Assign another principal as owner before removing this owner.',
         );
     }
+
+    public static function invalidInvitation(string $reason): self
+    {
+        return new self(
+            message: 'Invitation token is invalid or no longer usable.',
+            context: $reason,
+            suggestion: 'Request a fresh organization invitation from an owner or admin.',
+        );
+    }
+
+    public static function invalidRoleTransition(string $reason): self
+    {
+        return new self(
+            message: 'Requested role change is not allowed.',
+            context: $reason,
+            suggestion: 'Use transferOwnership() to move ownership to an existing member.',
+        );
+    }
 }

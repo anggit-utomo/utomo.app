@@ -7,7 +7,8 @@
         "php": "^8.6.0",
         "marko/core": "*",
         "marko/config": "*",
-        "marko/database": "*"
+        "marko/database": "*",
+        "app/audit": "*"
     },
     "require-dev": {
         "marko/testing": "*",
