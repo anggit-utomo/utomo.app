@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { Button } from '@/components/ui/button'
 
 interface CredentialPayload {
   revealOnce: true
@@ -65,29 +66,29 @@ onBeforeUnmount(() => {
     role="dialog"
     aria-modal="true"
     aria-labelledby="one-time-credential-title"
-    class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[2px] dark:bg-black/90"
   >
-    <div class="vega-surface w-full max-w-md p-6">
-      <h2 id="one-time-credential-title" class="text-lg text-[#111111]">
+    <div class="w-full max-w-md rounded-lg bg-card p-5 text-card-foreground shadow-modal">
+      <h2 id="one-time-credential-title" class="text-base text-foreground">
         One-time database password (v{{ props.credential.version }})
       </h2>
-      <p class="mt-2 text-sm text-[#525252]">
+      <p class="mt-2 text-sm text-muted-foreground text-pretty">
         {{ props.credential.notice }}
       </p>
 
-      <div class="mt-4 flex items-center gap-2 rounded-lg border border-[#E5E5E5] bg-[#FAFAFA] p-3">
-        <code class="flex-1 break-all text-sm text-[#111111]" data-testid="one-time-password">
+      <div class="mt-4 flex items-center gap-2 rounded-md bg-muted p-3">
+        <code class="flex-1 break-all font-mono text-xs text-foreground" data-testid="one-time-password">
           {{ visiblePassword }}
         </code>
-        <button type="button" class="vega-btn-secondary text-xs" @click="copyPassword">
+        <Button type="button" variant="outline" size="sm" @click="copyPassword">
           {{ copied ? 'Copied' : 'Copy' }}
-        </button>
+        </Button>
       </div>
 
       <div class="mt-6 flex justify-end">
-        <button type="button" class="vega-btn-primary text-sm" @click="dismiss">
+        <Button type="button" @click="dismiss">
           I have saved this password
-        </button>
+        </Button>
       </div>
     </div>
   </div>

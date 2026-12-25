@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Badge } from '@/components/ui/badge'
+
 interface BadgeMeta {
   key: string
   label: string
@@ -12,23 +14,23 @@ const props = defineProps<{
 
 const toneClass = (tone: BadgeMeta['tone']): string => {
   if (tone === 'positive') {
-    return 'bg-[#ECFDF5] text-[#065F46] border-[#A7F3D0]'
+    return 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300'
   }
   if (tone === 'warning') {
-    return 'bg-[#FFFBEB] text-[#92400E] border-[#FDE68A]'
+    return 'bg-warning-bg text-warning-fg'
   }
-  return 'bg-[#F4F4F5] text-[#3F3F46] border-[#E4E4E7]'
+  return 'bg-muted text-muted-foreground'
 }
 </script>
 
 <template>
-  <span
+  <Badge
     role="status"
+    variant="outline"
     :title="props.badge.description"
     :data-status-key="props.badge.key"
-    class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs"
     :class="toneClass(props.badge.tone)"
   >
     {{ props.badge.label }}
-  </span>
+  </Badge>
 </template>

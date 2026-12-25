@@ -221,96 +221,90 @@ const confirmRevokeCredential = async (): Promise<void> => {
         </CardContent>
       </Card>
 
-      <!-- Database Resources Table -->
-      <Card id="databases">
-        <CardHeader>
-          <CardTitle class="text-base">Databases</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Generation</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Activation</TableHead>
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="db in props.databases" :key="db.id">
-                <TableCell class="font-mono text-xs">{{ db.logical_name }}</TableCell>
-                <TableCell class="tabular-nums text-muted-foreground">g{{ db.generation }}</TableCell>
-                <TableCell>
-                  <StatusBadge :badge="db.badge" />
-                </TableCell>
-                <TableCell>
-                  <StatusBadge
-                    :badge="
-                      db.activated
-                        ? { key: 'activated', label: 'Activated', tone: 'positive', description: 'External connection observed.' }
-                        : { key: 'pending', label: 'Pending', tone: 'neutral', description: 'Awaiting first external connection.' }
-                    "
-                  />
-                </TableCell>
-                <TableCell>
-                  <div class="flex flex-wrap items-center gap-2">
-                    <Button v-if="db.status === 'ready'" as-child variant="outline" size="sm">
-                      <Link :href="`/databases/${db.id}/studio`">Open Studio</Link>
-                    </Button>
-                    <Button variant="outline" size="sm" @click="rotateCredential(db)">
-                      Rotate
-                    </Button>
-                    <Button variant="destructive" size="sm" @click="requestRevokeCredential(db)">
-                      Revoke
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-              <TableRow v-if="props.databases.length === 0">
-                <TableCell colspan="5" class="py-6 text-center text-muted-foreground">
-                  No databases provisioned yet.
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <!-- Database Resources Table (sits directly on page ground, no nested Card box) -->
+      <section id="databases" class="flex flex-col gap-3">
+        <h2 class="text-base text-foreground">Databases</h2>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Generation</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Activation</TableHead>
+              <TableHead>Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="db in props.databases" :key="db.id">
+              <TableCell class="font-mono text-xs">{{ db.logical_name }}</TableCell>
+              <TableCell class="tabular-nums text-muted-foreground">g{{ db.generation }}</TableCell>
+              <TableCell>
+                <StatusBadge :badge="db.badge" />
+              </TableCell>
+              <TableCell>
+                <StatusBadge
+                  :badge="
+                    db.activated
+                      ? { key: 'activated', label: 'Activated', tone: 'positive', description: 'External connection observed.' }
+                      : { key: 'pending', label: 'Pending', tone: 'neutral', description: 'Awaiting first external connection.' }
+                  "
+                />
+              </TableCell>
+              <TableCell>
+                <div class="flex flex-wrap items-center gap-2">
+                  <Button v-if="db.status === 'ready'" as-child variant="outline" size="sm">
+                    <Link :href="`/databases/${db.id}/studio`">Open Studio</Link>
+                  </Button>
+                  <Button variant="outline" size="sm" @click="rotateCredential(db)">
+                    Rotate
+                  </Button>
+                  <Button variant="destructive" size="sm" @click="requestRevokeCredential(db)">
+                    Revoke
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+            <TableRow v-if="props.databases.length === 0">
+              <TableCell colspan="5" class="py-6 text-center text-muted-foreground">
+                No databases provisioned yet.
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </section>
 
-      <!-- Redacted Audit Events -->
-      <Card id="activity">
-        <CardHeader>
-          <CardTitle class="text-base">Redacted audit events</CardTitle>
-          <CardDescription>
+      <!-- Redacted Audit Events (sits directly on page ground, no nested Card box) -->
+      <section id="activity" class="flex flex-col gap-3">
+        <div class="flex flex-col gap-1">
+          <h2 class="text-base text-foreground">Redacted audit events</h2>
+          <p class="text-sm text-muted-foreground">
             Append-only record of control-plane events. Passwords, SQL, and row data are never stored.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Action</TableHead>
-                <TableHead>Target</TableHead>
-                <TableHead>Outcome</TableHead>
-                <TableHead>Timestamp</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow v-for="event in props.auditEvents" :key="event.id">
-                <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
-                <TableCell class="text-muted-foreground">{{ event.target_type }}</TableCell>
-                <TableCell class="text-muted-foreground">{{ event.outcome }}</TableCell>
-                <TableCell class="tabular-nums text-muted-foreground">{{ event.created_at }}</TableCell>
-              </TableRow>
-              <TableRow v-if="props.auditEvents.length === 0">
-                <TableCell colspan="4" class="py-6 text-center text-muted-foreground">
-                  No audit events recorded yet.
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+          </p>
+        </div>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Action</TableHead>
+              <TableHead>Target</TableHead>
+              <TableHead>Outcome</TableHead>
+              <TableHead>Timestamp</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="event in props.auditEvents" :key="event.id">
+              <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
+              <TableCell class="text-muted-foreground">{{ event.target_type }}</TableCell>
+              <TableCell class="text-muted-foreground">{{ event.outcome }}</TableCell>
+              <TableCell class="tabular-nums text-muted-foreground">{{ event.created_at }}</TableCell>
+            </TableRow>
+            <TableRow v-if="props.auditEvents.length === 0">
+              <TableCell colspan="4" class="py-6 text-center text-muted-foreground">
+                No audit events recorded yet.
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </section>
     </div>
 
     <AlertDialog :open="revokeDialogOpen" @update:open="revokeDialogOpen = $event">
