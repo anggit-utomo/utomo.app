@@ -19,6 +19,7 @@ use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
+use SortDirection;
 
 #[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class ActivityController
@@ -67,7 +68,7 @@ class ActivityController
                 $countQuery->where('outcome', '=', $outcomeFilter);
             }
             if ($actionFilter !== '') {
-                $countQuery->where('action', 'ILIKE', '%' . $actionFilter . '%');
+                $countQuery->where('action', 'LIKE', '%' . strtolower($actionFilter) . '%');
             }
 
             $total = $countQuery->count();
@@ -84,11 +85,11 @@ class ActivityController
                 $itemsQuery->where('outcome', '=', $outcomeFilter);
             }
             if ($actionFilter !== '') {
-                $itemsQuery->where('action', 'ILIKE', '%' . $actionFilter . '%');
+                $itemsQuery->where('action', 'LIKE', '%' . strtolower($actionFilter) . '%');
             }
 
             $pageItems = $itemsQuery
-                ->orderBy('created_at', 'DESC')
+                ->orderBy('created_at', SortDirection::Descending)
                 ->limit(self::PER_PAGE)
                 ->offset($offset)
                 ->get();

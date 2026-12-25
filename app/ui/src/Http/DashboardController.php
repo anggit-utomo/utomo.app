@@ -29,6 +29,7 @@ use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
+use SortDirection;
 
 #[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class DashboardController
@@ -118,7 +119,7 @@ class DashboardController
                 ->table('database_resources')
                 ->select('id', 'logical_name', 'generation', 'status', 'activated_at', 'created_at')
                 ->where('tenant_id', '=', $tenantId)
-                ->orderBy('created_at', 'DESC')
+                ->orderBy('created_at', SortDirection::Descending)
                 ->get();
 
         $props = $this->viewModels->dashboardProps($allocation, $databases, []);
@@ -163,7 +164,7 @@ class DashboardController
             ->select('id', 'action', 'target_type', 'target_id', 'outcome', 'created_at')
             ->where('tenant_id', '=', $tenantId)
             ->where('target_id', '=', $id)
-            ->orderBy('created_at', 'DESC')
+            ->orderBy('created_at', SortDirection::Descending)
             ->limit(15)
             ->get();
 

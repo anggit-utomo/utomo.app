@@ -28,6 +28,7 @@ use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Routing\UrlGeneratorInterface;
 use Marko\Session\Contracts\SessionInterface;
+use SortDirection;
 
 #[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class MembersController
@@ -80,7 +81,7 @@ class MembersController
                 ->table('tenant_invitations')
                 ->select('id', 'invited_email', 'role', 'expires_at', 'accepted_at', 'revoked_at')
                 ->where('tenant_id', '=', $tenantId)
-                ->orderBy('expires_at', 'DESC')
+                ->orderBy('expires_at', SortDirection::Descending)
                 ->get();
 
             $now = new DateTimeImmutable();
