@@ -1,0 +1,20 @@
+{
+    "name": "app/studio-explorer",
+    "description": "Database Studio scoped metadata explorer (H01).",
+    "type": "marko-module",
+    "require": {
+        "marko/core": "*",
+        "app/audit": "*",
+        "app/provisioning": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\StudioExplorer\\": "src/"
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}

@@ -1,0 +1,245 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\StudioExplorer\Service;
+
+use App\Provisioning\Contract\StudioConnectionManagerInterface;
+use App\StudioExplorer\Contract\SchemaExplorerInterface;
+use App\StudioExplorer\Exception\StudioExplorerException;
+use PDO;
+
+class PgsqlSchemaExplorer implements SchemaExplorerInterface
+{
+    private const string IDENTIFIER_PATTERN = '/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/';
+
+    /** @var list<string> */
+    private const array BLOCKED_SCHEMAS = [
+        'pg_catalog',
+        'information_schema',
+        'pg_toast',
+    ];
+
+    public function __construct(
+        private readonly StudioConnectionManagerInterface $connectionManager,
+    ) {}
+
+    public function listSchemas(
+        string $tenantId,
+        string $principalId,
+        string $databaseResourceId,
+        int $generation,
+    ): array {
+        /** @var list<string> $schemas */
+        $schemas = $this->connectionManager->withTenantConnection(
+            $tenantId,
+            $principalId,
+            $databaseResourceId,
+            $generation,
+            static function (PDO $pdo): array {
+                $stmt = $pdo->query(
+                    "SELECT nspname FROM pg_namespace "
+                    . "WHERE nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast') "
+                    . "AND nspname NOT LIKE 'pg_temp_%' "
+                    . "AND nspname NOT LIKE 'pg_toast_temp_%' "
+                    . "ORDER BY nspname ASC",
+                );
+
+                return array_values(array_map(
+                    static fn (mixed $name): string => (string) $name,
+                    $stmt->fetchAll(PDO::FETCH_COLUMN),
+                ));
+            },
+        );
+
+        return $schemas;
+    }
+
+    public function listObjects(
+        string $tenantId,
+        string $principalId,
+        string $databaseResourceId,
+        int $generation,
+        string $schema = 'public',
+    ): array {
+        $this->assertAllowedSchema($schema);
+
+        /** @var list<array{name: string, type: string}> $objects */
+        $objects = $this->connectionManager->withTenantConnection(
+            $tenantId,
+            $principalId,
+            $databaseResourceId,
+            $generation,
+            static function (PDO $pdo) use ($schema): array {
+                $stmt = $pdo->prepare(
+                    "SELECT c.relname AS name, "
+                    . "CASE c.relkind "
+                    . "  WHEN 'r' THEN 'table' "
+                    . "  WHEN 'p' THEN 'partitioned_table' "
+                    . "  WHEN 'v' THEN 'view' "
+                    . "  WHEN 'm' THEN 'materialized_view' "
+                    . "  ELSE 'other' "
+                    . "END AS type "
+                    . "FROM pg_class c "
+                    . "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    . "WHERE n.nspname = :schema "
+                    . "AND c.relkind IN ('r', 'p', 'v', 'm') "
+                    . "ORDER BY c.relname ASC",
+                );
+                $stmt->execute(['schema' => $schema]);
+
+                /** @var list<array{name: string, type: string}> $rows */
+                $rows = array_map(
+                    static fn (array $row): array => [
+                        'name' => (string) $row['name'],
+                        'type' => (string) $row['type'],
+                    ],
+                    $stmt->fetchAll(PDO::FETCH_ASSOC),
+                );
+
+                return $rows;
+            },
+        );
+
+        return $objects;
+    }
+
+    public function describeTable(
+        string $tenantId,
+        string $principalId,
+        string $databaseResourceId,
+        int $generation,
+        string $schema,
+        string $table,
+    ): array {
+        $this->assertAllowedSchema($schema);
+        $this->assertValidIdentifier($table);
+
+        /** @var array{schema: string, table: string, columns: list<array{name: string, data_type: string, nullable: bool, default: ?string, is_primary_key: bool}>, indexes: list<array{name: string, is_unique: bool, is_primary: bool, columns: list<string>}>, constraints: list<array{name: string, type: string, definition: string}>} $result */
+        $result = $this->connectionManager->withTenantConnection(
+            $tenantId,
+            $principalId,
+            $databaseResourceId,
+            $generation,
+            static function (PDO $pdo) use ($schema, $table): array {
+                $colStmt = $pdo->prepare(
+                    "SELECT "
+                    . "  a.attname AS name, "
+                    . "  pg_catalog.format_type(a.atttypid, a.atttypmod) AS data_type, "
+                    . "  NOT a.attnotnull AS nullable, "
+                    . "  pg_get_expr(ad.adbin, ad.adrelid) AS column_default, "
+                    . "  EXISTS ("
+                    . "    SELECT 1 FROM pg_constraint con "
+                    . "    WHERE con.conrelid = c.oid AND con.contype = 'p' AND a.attnum = ANY(con.conkey)"
+                    . "  ) AS is_primary_key "
+                    . "FROM pg_attribute a "
+                    . "JOIN pg_class c ON c.oid = a.attrelid "
+                    . "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    . "LEFT JOIN pg_attrdef ad ON ad.adrelid = a.attrelid AND ad.adnum = a.attnum "
+                    . "WHERE n.nspname = :schema AND c.relname = :table "
+                    . "AND a.attnum > 0 AND NOT a.attisdropped "
+                    . "ORDER BY a.attnum ASC",
+                );
+                $colStmt->execute(['schema' => $schema, 'table' => $table]);
+                $columns = array_map(
+                    static fn (array $row): array => [
+                        'name' => (string) $row['name'],
+                        'data_type' => (string) $row['data_type'],
+                        'nullable' => (bool) $row['nullable'],
+                        'default' => $row['column_default'] === null ? null : (string) $row['column_default'],
+                        'is_primary_key' => (bool) $row['is_primary_key'],
+                    ],
+                    $colStmt->fetchAll(PDO::FETCH_ASSOC),
+                );
+
+                $idxStmt = $pdo->prepare(
+                    "SELECT "
+                    . "  ic.relname AS name, "
+                    . "  i.indisunique AS is_unique, "
+                    . "  i.indisprimary AS is_primary, "
+                    . "  ARRAY("
+                    . "    SELECT a.attname FROM unnest(i.indkey) WITH ORDINALITY AS k(attnum, ord) "
+                    . "    JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum "
+                    . "    ORDER BY k.ord"
+                    . "  ) AS columns "
+                    . "FROM pg_index i "
+                    . "JOIN pg_class t ON t.oid = i.indrelid "
+                    . "JOIN pg_class ic ON ic.oid = i.indexrelid "
+                    . "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                    . "WHERE n.nspname = :schema AND t.relname = :table "
+                    . "ORDER BY ic.relname ASC",
+                );
+                $idxStmt->execute(['schema' => $schema, 'table' => $table]);
+                $indexes = array_map(
+                    static function (array $row): array {
+                        $rawCols = trim((string) ($row['columns'] ?? '{}'), '{}');
+                        $cols = $rawCols === '' ? [] : array_map(
+                            static fn (string $c): string => trim($c, '"'),
+                            explode(',', $rawCols),
+                        );
+
+                        return [
+                            'name' => (string) $row['name'],
+                            'is_unique' => (bool) $row['is_unique'],
+                            'is_primary' => (bool) $row['is_primary'],
+                            'columns' => array_values($cols),
+                        ];
+                    },
+                    $idxStmt->fetchAll(PDO::FETCH_ASSOC),
+                );
+
+                $conStmt = $pdo->prepare(
+                    "SELECT con.conname AS name, "
+                    . "CASE con.contype "
+                    . "  WHEN 'p' THEN 'primary_key' "
+                    . "  WHEN 'u' THEN 'unique' "
+                    . "  WHEN 'f' THEN 'foreign_key' "
+                    . "  WHEN 'c' THEN 'check' "
+                    . "  ELSE con.contype::text "
+                    . "END AS type, "
+                    . "pg_get_constraintdef(con.oid) AS definition "
+                    . "FROM pg_constraint con "
+                    . "JOIN pg_class c ON c.oid = con.conrelid "
+                    . "JOIN pg_namespace n ON n.oid = c.relnamespace "
+                    . "WHERE n.nspname = :schema AND c.relname = :table "
+                    . "ORDER BY con.conname ASC",
+                );
+                $conStmt->execute(['schema' => $schema, 'table' => $table]);
+                $constraints = array_map(
+                    static fn (array $row): array => [
+                        'name' => (string) $row['name'],
+                        'type' => (string) $row['type'],
+                        'definition' => (string) $row['definition'],
+                    ],
+                    $conStmt->fetchAll(PDO::FETCH_ASSOC),
+                );
+
+                return [
+                    'schema' => $schema,
+                    'table' => $table,
+                    'columns' => array_values($columns),
+                    'indexes' => array_values($indexes),
+                    'constraints' => array_values($constraints),
+                ];
+            },
+        );
+
+        return $result;
+    }
+
+    private function assertAllowedSchema(string $schema): void
+    {
+        $this->assertValidIdentifier($schema);
+        $lower = strtolower($schema);
+        if (in_array($lower, self::BLOCKED_SCHEMAS, true) || str_starts_with($lower, 'pg_temp_') || str_starts_with($lower, 'pg_toast_temp_')) {
+            throw StudioExplorerException::systemSchemaDenied($schema);
+        }
+    }
+
+    private function assertValidIdentifier(string $identifier): void
+    {
+        if (preg_match(self::IDENTIFIER_PATTERN, $identifier) !== 1) {
+            throw StudioExplorerException::invalidIdentifier($identifier);
+        }
+    }
+}
