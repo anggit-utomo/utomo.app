@@ -42,6 +42,10 @@ prompt_secret() {
 echo "=== utomo.app Production Setup Wizard (ADR 0010) ==="
 
 APP_DOMAIN="$(prompt_value 'Public domain (managed in Cloudflare DNS)' 'app.utomo.app')"
+if [[ ! "$APP_DOMAIN" =~ ^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$ || "$APP_DOMAIN" != *.* ]]; then
+  echo "ERROR: APP_DOMAIN must be a valid domain name (e.g., app.utomo.app)." >&2
+  exit 1
+fi
 APP_URL="https://${APP_DOMAIN}"
 
 echo "--- Control Plane PostgreSQL ---"
@@ -103,7 +107,10 @@ fi
 
 quote_env() {
   local val="$1"
-  val="${val//\'/\'\\\'\'}"
+  if [[ "$val" == *"'"* ]]; then
+    echo "ERROR: Values containing single quotes are not supported by Docker Compose env parsing." >&2
+    exit 1
+  fi
   printf "'%s'" "$val"
 }
 

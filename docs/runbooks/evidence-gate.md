@@ -31,4 +31,4 @@ Complete and record **real production evidence** for every gate below **before**
    - *Note:* Live `pg_dump` / `pg_restore` CLI runner & Cloudflare R2 isolated restore drill are deferred to **Phase 6** (`.scratch/phase-6-horizontal-scaling-and-deferred-ops/spec.md`). Complete that drill before relaxing recovery expectations beyond manual `pg_dump` backups.
 
 ## Sign-Off
-Only flip `CAPACITY_ADMISSION_PAUSED=false` once checks 1–8 pass and are recorded with timestamps (never include raw passwords, tokens, or SQL payloads in evidence notes).
+Only flip `CAPACITY_ADMISSION_PAUSED=false` once checks 1–9 pass and are recorded with timestamps (never include raw passwords, tokens, or SQL payloads in evidence notes).

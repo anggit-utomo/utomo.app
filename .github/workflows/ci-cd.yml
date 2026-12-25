@@ -74,8 +74,8 @@ jobs:
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
-          php-version: "8.5"
-          extensions: pdo_pgsql, pgsql, openssl, mbstring, curl
+          php-version: "8.6"
+          extensions: pdo_pgsql, pgsql, openssl, mbstring, curl, intl, sockets
           coverage: none
 
       - name: Setup pnpm
@@ -130,8 +130,8 @@ jobs:
             git checkout --detach origin/main
             docker compose --env-file .env.production -f docker-compose.prod.yml build app
             docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait control_plane_pg redis
-            docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps app sh -c './vendor/bin/marko db:migrate --no-interaction && ./vendor/bin/marko discovery:cache'
+            docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps app ./vendor/bin/marko db:migrate --no-interaction
             docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait app caddy
             APP_DOMAIN="$(grep -E '^APP_DOMAIN=' .env.production | cut -d= -f2- | tr -d "'\"")"
-            curl -fsS "https://${APP_DOMAIN}/healthz"
+            curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "https://${APP_DOMAIN}/healthz"
             docker compose --env-file .env.production -f docker-compose.prod.yml ps

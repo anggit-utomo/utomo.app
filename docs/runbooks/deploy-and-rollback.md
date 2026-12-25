@@ -23,7 +23,6 @@ Target topology (`ADR 0010`): `1×` Oracle Cloud Always Free `VM.Standard.A1.Fle
    cd /opt/utomo.app
    git checkout --detach "$(cat .last_deployed_sha)"
    docker compose --env-file .env.production -f docker-compose.prod.yml build app
-   docker compose --env-file .env.production -f docker-compose.prod.yml run --rm --no-deps app ./vendor/bin/marko discovery:cache
    docker compose --env-file .env.production -f docker-compose.prod.yml up -d --wait app caddy
    ```
 2. If a database migration must be reverted, run `./vendor/bin/marko db:rollback` **only** after verifying no production rows depend on the new schema.
