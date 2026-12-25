@@ -1,4 +1,5 @@
 import '../css/vega.css'
+import 'vue-sonner/style.css'
 import { createApp, h, type DefineComponent } from 'vue'
 import { createInertiaApp } from '@inertiajs/vue3'
 

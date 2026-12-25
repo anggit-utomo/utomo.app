@@ -50,6 +50,9 @@ importers:
       vue:
         specifier: ^3.5.0
         version: 3.5.48(typescript@5.9.3)
+      vue-sonner:
+        specifier: ^2.1.0
+        version: 2.1.0
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4.0.0
@@ -2339,6 +2342,20 @@ packages:
       typescript:
         optional: true
 
+  vue-sonner@2.1.0:
+    resolution: {integrity: sha512-zGIi3tacP8XUFuhBCyUFjDGTFwn/RG7IYV640Fe6f0W8UrnqlZK8lh0zA1hWOBqyi6iGu7WSvE2xSA0nLRdCAg==}
+    peerDependencies:
+      '@nuxt/kit': ^4.0.3 || ^5.0.0-0
+      '@nuxt/schema': ^4.0.3 || ^5.0.0-0
+      nuxt: ^4.0.3 || ^5.0.0-0
+    peerDependenciesMeta:
+      '@nuxt/kit':
+        optional: true
+      '@nuxt/schema':
+        optional: true
+      nuxt:
+        optional: true
+
   vue@3.5.48:
     resolution: {integrity: sha512-gKZNTRN5XnjUZsCxzP8FmJPh2CjeyQhigwnmCFugna0DrXhPFm6MQJvq2VBaE5sFcargITTOkpExdhUXzn6SOQ==}
     peerDependencies:
@@ -4575,6 +4592,8 @@ snapshots:
       esbuild: 0.25.12
       rolldown: 1.6.0
       typescript: 5.9.3
+
+  vue-sonner@2.1.0: {}
 
   vue@3.5.48(typescript@5.9.3):
     dependencies:

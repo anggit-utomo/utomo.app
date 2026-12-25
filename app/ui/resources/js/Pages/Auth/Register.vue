@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { useForm } from '@inertiajs/vue3'
+import { Link, useForm } from '@inertiajs/vue3'
+import { computed, ref } from 'vue'
 import { csrfHeaders } from '@/lib/csrf'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Spinner } from '@/components/ui/spinner'
 
 interface AuthProvider {
   id: string
@@ -14,23 +17,42 @@ interface AuthProvider {
   badge: string | null
 }
 
-defineProps<{
-  providers: AuthProvider[]
-}>()
+const props = withDefaults(
+  defineProps<{
+    providers: AuthProvider[]
+    errors?: Record<string, string>
+    old?: { email?: string; tenantName?: string }
+  }>(),
+  {
+    errors: () => ({}),
+    old: () => ({}),
+  },
+)
 
+const statusAlert = ref<string | null>(null)
 const form = useForm({
-  email: '',
+  tenantName: props.old?.tenantName ?? '',
+  email: props.old?.email ?? '',
   password: '',
-  tenantName: '',
 })
 
+const tenantError = computed(() => form.errors.tenantName || props.errors?.tenantName || null)
+const emailError = computed(() => form.errors.email || props.errors?.email || null)
+const passwordError = computed(() => form.errors.password || props.errors?.password || null)
+
 const submit = (): void => {
-  form.post('/register', { headers: csrfHeaders() })
+  statusAlert.value = null
+  form.post('/register', {
+    headers: csrfHeaders(),
+    onError: () => {
+      form.reset('password')
+    },
+  })
 }
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-background p-6">
+  <main class="flex min-h-screen items-center justify-center bg-background p-5 sm:p-6">
     <Card class="w-full max-w-[440px]">
       <CardHeader class="flex flex-col gap-1">
         <CardTitle class="text-2xl tracking-[-0.01em] text-balance">Create your utomo.app account</CardTitle>
@@ -40,6 +62,10 @@ const submit = (): void => {
       </CardHeader>
 
       <CardContent class="flex flex-col gap-6">
+        <Alert v-if="statusAlert" variant="destructive">
+          <AlertDescription>{{ statusAlert }}</AlertDescription>
+        </Alert>
+
         <form class="flex flex-col gap-4" @submit.prevent="submit">
           <div class="flex flex-col gap-1.5">
             <Label for="tenant-name">Workspace name</Label>
@@ -48,8 +74,10 @@ const submit = (): void => {
               v-model="form.tenantName"
               type="text"
               required
+              :aria-invalid="Boolean(tenantError)"
               placeholder="Personal"
             />
+            <p v-if="tenantError" class="text-xs text-destructive">{{ tenantError }}</p>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -60,8 +88,10 @@ const submit = (): void => {
               type="email"
               autocomplete="email"
               required
+              :aria-invalid="Boolean(emailError)"
               placeholder="dev@utomo.app"
             />
+            <p v-if="emailError" class="text-xs text-destructive">{{ emailError }}</p>
           </div>
 
           <div class="flex flex-col gap-1.5">
@@ -72,12 +102,17 @@ const submit = (): void => {
               type="password"
               autocomplete="new-password"
               required
+              minlength="12"
+              :aria-invalid="Boolean(passwordError)"
               placeholder="At least 12 characters"
             />
+            <p v-if="passwordError" class="text-xs text-destructive">{{ passwordError }}</p>
+            <p v-else class="text-xs text-muted-foreground">Must be at least 12 characters.</p>
           </div>
 
           <Button type="submit" :disabled="form.processing" class="w-full">
-            Continue with Email
+            <Spinner v-if="form.processing" data-icon="inline-start" />
+            <span>{{ form.processing ? 'Creating account…' : 'Create account' }}</span>
           </Button>
         </form>
 
@@ -111,6 +146,13 @@ const submit = (): void => {
           </Button>
         </div>
       </CardContent>
+
+      <CardFooter class="justify-center border-t border-border pt-4 text-xs text-muted-foreground">
+        <span>Already have an account?</span>
+        <Link href="/login" class="ml-1 text-foreground underline underline-offset-4">
+          Sign in
+        </Link>
+      </CardFooter>
     </Card>
   </main>
 </template>

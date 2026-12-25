@@ -1,36 +1,40 @@
 <script setup lang="ts">
-import { Badge } from '@/components/ui/badge'
-
-interface BadgeMeta {
-  key: string
-  label: string
-  tone: 'neutral' | 'positive' | 'warning'
-  description: string
-}
+import { computed } from 'vue'
+import { cn } from '@/lib/utils'
 
 const props = defineProps<{
-  badge: BadgeMeta
+  badge: {
+    key: string
+    label: string
+    tone: 'neutral' | 'positive' | 'warning' | 'destructive'
+    description?: string
+  }
 }>()
 
-const toneClass = (tone: BadgeMeta['tone']): string => {
-  if (tone === 'positive') {
-    return 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300'
+const toneClasses = computed(() => {
+  switch (props.badge.tone) {
+    case 'positive':
+      return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-900'
+    case 'warning':
+      return 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-900'
+    case 'destructive':
+      return 'bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-300 dark:border-red-900'
+    default:
+      return 'bg-muted text-muted-foreground border-border'
   }
-  if (tone === 'warning') {
-    return 'bg-warning-bg text-warning-fg'
-  }
-  return 'bg-muted text-muted-foreground'
-}
+})
 </script>
 
 <template>
-  <Badge
-    role="status"
-    variant="outline"
-    :title="props.badge.description"
-    :data-status-key="props.badge.key"
-    :class="toneClass(props.badge.tone)"
+  <span
+    :title="badge.description"
+    :class="
+      cn(
+        'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] leading-4 tracking-[0.02em] whitespace-nowrap',
+        toneClasses,
+      )
+    "
   >
-    {{ props.badge.label }}
-  </Badge>
+    {{ badge.label }}
+  </span>
 </template>

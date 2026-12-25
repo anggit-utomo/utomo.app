@@ -16,6 +16,7 @@ use App\Ui\Contract\UiViewModelBuilderInterface;
 use App\Ui\Http\Middleware\CsrfMiddleware;
 use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use DateTimeImmutable;
+use Marko\Config\ConfigRepositoryInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
 use Marko\RateLimiter\Attributes\RateLimit;
@@ -40,6 +41,7 @@ class DashboardController
         private readonly AuditLoggerInterface $audit,
         private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly UiViewModelBuilderInterface $viewModels,
+        private readonly ConfigRepositoryInterface $config,
         private readonly Inertia $inertia,
         private readonly SessionInterface $session,
         private readonly RedirectorInterface $redirector,
@@ -68,6 +70,16 @@ class DashboardController
             ? []
             : $this->audit->listForTenant($tenantId, $principalId);
 
+        $memberCount = $tenantId === null
+            ? 0
+            : count(
+                $this->queryBuilder->create()
+                    ->table('memberships')
+                    ->select('principal_id')
+                    ->where('tenant_id', '=', $tenantId)
+                    ->get(),
+            );
+
         $principal = $this->queryBuilder->create()
             ->table('principals')
             ->select('email_verified_at')
@@ -75,10 +87,116 @@ class DashboardController
             ->first();
         $emailVerified = ($principal['email_verified_at'] ?? null) !== null;
 
-        $props = $this->viewModels->dashboardProps($allocation, $databases, $auditEvents);
+        $props = $this->viewModels->dashboardProps($allocation, $databases, array_slice($auditEvents, 0, 5));
         $props['emailVerified'] = $emailVerified;
+        $props['admissionPaused'] = $this->isAdmissionPaused();
+        $activeDatabases = array_filter($databases, static fn (array $db): bool => ($db['status'] ?? '') !== 'deleted');
+        $props['summary'] = [
+            'databasesTotal' => count($activeDatabases),
+            'databasesReady' => count(array_filter($activeDatabases, static fn (array $db): bool => ($db['status'] ?? '') === 'ready')),
+            'databasesActivated' => count(array_filter($activeDatabases, static fn (array $db): bool => ($db['activated_at'] ?? null) !== null)),
+            'membersTotal' => $memberCount,
+        ];
 
         return $this->inertia->render($request, 'Dashboard', $props);
+    }
+
+    #[Get('/databases', name: 'databases.index')]
+    public function databases(Request $request): Response
+    {
+        $principalId = $this->resolvePrincipalId();
+        if ($principalId === null) {
+            return $this->redirector->toRoute('login');
+        }
+
+        $tenantId = $this->resolveTenantId($principalId);
+        $allocation = $this->founding50->findForPrincipal($principalId);
+
+        $databases = $tenantId === null
+            ? []
+            : $this->queryBuilder->create()
+                ->table('database_resources')
+                ->select('id', 'logical_name', 'generation', 'status', 'activated_at', 'created_at')
+                ->where('tenant_id', '=', $tenantId)
+                ->orderBy('created_at', 'DESC')
+                ->get();
+
+        $props = $this->viewModels->dashboardProps($allocation, $databases, []);
+        $props['admissionPaused'] = $this->isAdmissionPaused();
+
+        return $this->inertia->render($request, 'Databases/Index', $props);
+    }
+
+    #[Get('/databases/{id}', name: 'databases.show')]
+    public function showDatabase(Request $request, string $id): Response
+    {
+        $principalId = $this->resolvePrincipalId();
+        if ($principalId === null) {
+            return $this->redirector->toRoute('login');
+        }
+
+        $tenantId = $this->resolveTenantId($principalId);
+        $allocation = $this->founding50->findForPrincipal($principalId);
+
+        $row = $tenantId === null
+            ? null
+            : $this->queryBuilder->create()
+                ->table('database_resources')
+                ->select('id', 'logical_name', 'db_name', 'role_name', 'generation', 'status', 'activated_at', 'created_at')
+                ->where('id', '=', $id)
+                ->where('tenant_id', '=', $tenantId)
+                ->first();
+
+        if ($row === null) {
+            $baseProps = $this->viewModels->dashboardProps($allocation, [], []);
+
+            return $this->inertia->render($request, 'Databases/Show', [
+                'founding50' => $baseProps['founding50'],
+                'database' => null,
+                'connection' => null,
+                'auditEvents' => [],
+            ])->withStatus(404);
+        }
+
+        $allEvents = $this->audit->listForTenant($tenantId, $principalId);
+        $scopedEvents = array_values(array_filter(
+            $allEvents,
+            static fn (array $event): bool => ($event['target_id'] ?? null) === $id,
+        ));
+
+        $baseProps = $this->viewModels->dashboardProps($allocation, [$row], array_slice($scopedEvents, 0, 15));
+        $host = $this->config->getString('tenant_database.host', '127.0.0.1');
+        $port = $this->config->getInt('tenant_database.port', 5434);
+        $dbName = (string) ($row['db_name'] ?? $row['logical_name'] ?? '');
+        $roleName = (string) ($row['role_name'] ?? '');
+
+        return $this->inertia->render($request, 'Databases/Show', [
+            'founding50' => $baseProps['founding50'],
+            'database' => $baseProps['databases'][0] ?? null,
+            'connection' => [
+                'host' => $host,
+                'port' => $port,
+                'database' => $dbName,
+                'role' => $roleName,
+                'sslMode' => 'require',
+                'maskedUri' => sprintf('postgresql://%s:***@%s:%d/%s?sslmode=require', $roleName, $host, $port, $dbName),
+            ],
+            'auditEvents' => $baseProps['auditEvents'],
+        ]);
+    }
+
+    private function isAdmissionPaused(): bool
+    {
+        try {
+            $state = $this->queryBuilder->create()
+                ->table('node_capacity_state')
+                ->select('admission_paused')
+                ->first();
+
+            return (bool) ($state['admission_paused'] ?? false);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     #[Post('/founding50/claim', name: 'founding50.claim')]

@@ -63,7 +63,7 @@ _Avoid_: Tab permission, Studio role, super-mode
 ## Operations, Admission & Collaboration
 
 **Admission Gate**:
-The fail-closed per-node check (`P + B + W + M + H <= U` plus the `admission_paused` switch) that must pass before accepting new **Database Resource** provisioning, independent of commercial entitlement or **Founding 50** eligibility.
+The fail-closed per-node check (`P + B + W + M + H <= U` plus the `admission_paused` switch) that must pass before accepting new **Database Resource** provisioning, independent of commercial entitlement or **Founding 20** eligibility.
 _Avoid_: Waitlist, auto-scaler, tier quota
 
 **Organization Invitation**:
