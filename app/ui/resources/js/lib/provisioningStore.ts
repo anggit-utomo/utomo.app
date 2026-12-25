@@ -100,9 +100,12 @@ export const dismissGlobalCredential = (): void => {
 const startPolling = (job: ProvisioningJob): void => {
   const id = job.id
   let attempts = 0
-  const maxAttempts = 60
+  const maxAttempts = 120
+  let inFlight = false
 
-  const timer = setInterval(async () => {
+  const check = async (): Promise<void> => {
+    if (inFlight) return
+    inFlight = true
     attempts += 1
     try {
       const res = await fetch(`/databases/${id}/status`, {
@@ -129,6 +132,7 @@ const startPolling = (job: ProvisioningJob): void => {
         }
         job.status = 'ready'
         job.logicalName = data.logical_name || job.logicalName
+        // Reload list only once toast is also ready so UI stays in sync.
         router.reload({ only: ['databases', 'summary', 'auditEvents'] })
         return
       }
@@ -142,6 +146,8 @@ const startPolling = (job: ProvisioningJob): void => {
       }
     } catch {
       // Transient hiccup; continue polling
+    } finally {
+      inFlight = false
     }
 
     if (attempts >= maxAttempts) {
@@ -149,8 +155,10 @@ const startPolling = (job: ProvisioningJob): void => {
       job.status = 'failed'
       job.error = 'Taking longer than expected. Refresh Databases to check status.'
     }
-  }, 1000)
+  }
 
+  void check()
+  const timer = setInterval(check, 500)
   pollTimers.set(id, timer)
 }
 
@@ -207,7 +215,6 @@ export const queueDatabaseCreation = (logicalName: string): void => {
       if (data.database_resource_id) {
         job.id = data.database_resource_id
         job.generation = data.generation ?? 1
-        router.reload({ only: ['databases', 'summary', 'auditEvents'] })
         startPolling(job)
         return
       }
