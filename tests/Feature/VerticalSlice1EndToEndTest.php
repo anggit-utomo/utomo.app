@@ -142,9 +142,10 @@ it('executes the complete 5-step Vertical Slice #1 flow across Mailpit, Founding
             expect($providers['google']['enabled'])->toBeFalse();
             expect($providers['google']['badge'])->toBe('Coming Soon');
 
-            // Step 3: Claim Founding 50 slot (reserved, benefit_started_at = NULL)
+            // Step 3: Claim Founding 20 slot (reserved, benefit_started_at = NULL)
+            $baseSlot = (int) ($qb->create()->table('founding50_allocations')->max('slot_number') ?? 0);
             $claim = $billing->claim('00000000-0000-4000-8000-00000000f050', $user['principal_id'], $user['tenant_id'], new DateTimeImmutable());
-            expect($claim['slot_number'])->toBe(1);
+            expect($claim['slot_number'])->toBe($baseSlot + 1);
             expect($claim['status'])->toBe(AllocationStatus::Reserved->value);
             expect($claim['benefit_started_at'])->toBeNull();
 

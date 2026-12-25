@@ -58,10 +58,12 @@ it('enforces Vega Design System tokens, disabled social auth copy, and one-time 
     $root = dirname(__DIR__, 2) . '/resources';
 
     $css = (string) file_get_contents($root . '/css/vega.css');
-    expect($css)->toContain('--vega-ground: #F5F5F5');
-    expect($css)->toContain('--vega-surface: #FFFFFF');
-    expect($css)->toContain('--vega-primary: #111111');
-    expect($css)->toContain('--vega-weight: 400');
+    expect($css)->toContain('--background: #f9f9f9');
+    expect($css)->toContain('--card: #ffffff');
+    expect($css)->toContain('--primary: #202020');
+    expect($css)->toContain('--vega-weight: 500');
+    expect($css)->toContain('.shadow-card');
+    expect($css)->toContain('.shadow-button');
     expect($css)->toContain(':focus-visible');
 
     $login = (string) file_get_contents($root . '/js/Pages/Auth/Login.vue');
