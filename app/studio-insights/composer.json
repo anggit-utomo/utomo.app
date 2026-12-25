@@ -1,0 +1,19 @@
+{
+    "name": "app/studio-insights",
+    "description": "Database Studio scoped activity and truthful observability metrics (H05).",
+    "type": "marko-module",
+    "require": {
+        "marko/core": "*",
+        "app/provisioning": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\StudioInsights\\": "src/"
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}
