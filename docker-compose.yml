@@ -1,4 +1,73 @@
 services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: utomo-app:local-check
+    container_name: utomo_app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_URL: http://127.0.0.1:8080
+      LOG_HANDLERS: stream
+      CONTROL_DB_HOST: control_plane_pg
+      CONTROL_DB_PORT: "5432"
+      TENANT_ADMIN_DB_HOST: tenant_plane_pg
+      TENANT_ADMIN_DB_PORT: "5432"
+      STUDIO_AGENT_DB_HOST: tenant_plane_pg
+      STUDIO_AGENT_DB_PORT: "5432"
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      S3_ENDPOINT: http://rustfs:9000
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      control_plane_pg:
+        condition: service_healthy
+      tenant_plane_pg:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@file_get_contents(\"http://127.0.0.1:8080/healthz\") === false ? 1 : 0);'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    image: utomo-app:local-check
+    container_name: utomo_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      APP_URL: http://127.0.0.1:8080
+      LOG_HANDLERS: stream
+      CONTROL_DB_HOST: control_plane_pg
+      CONTROL_DB_PORT: "5432"
+      TENANT_ADMIN_DB_HOST: tenant_plane_pg
+      TENANT_ADMIN_DB_PORT: "5432"
+      STUDIO_AGENT_DB_HOST: tenant_plane_pg
+      STUDIO_AGENT_DB_PORT: "5432"
+      MAIL_HOST: mailpit
+      MAIL_PORT: "1025"
+      S3_ENDPOINT: http://rustfs:9000
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    command: ["sh", "-c", "./vendor/bin/marko discovery:cache >&2 && exec ./vendor/bin/marko queue:work"]
+    depends_on:
+      app:
+        condition: service_healthy
+      control_plane_pg:
+        condition: service_healthy
+      tenant_plane_pg:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   control_plane_pg:
     image: postgres:16-alpine
     container_name: utomo_control_plane_pg
