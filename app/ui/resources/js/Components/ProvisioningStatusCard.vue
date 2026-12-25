@@ -2,9 +2,11 @@
 import { Link } from '@inertiajs/vue3'
 import { AlertTriangle, CheckCircle2, X } from 'lucide-vue-next'
 import {
+  cancelPendingProvisioning,
   dismissProvisioningJob,
   openJobCredential,
   provisioningJobs,
+  scheduleAutoDismiss,
 } from '@/lib/provisioningStore'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -23,13 +25,16 @@ import { Spinner } from '@/components/ui/spinner'
     >
       <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-start gap-2.5">
-          <Spinner v-if="job.status === 'creating'" class="mt-0.5 shrink-0" />
+          <Spinner v-if="job.status === 'pending_delay' || job.status === 'creating'" class="mt-0.5 shrink-0" />
           <CheckCircle2 v-else-if="job.status === 'ready'" class="mt-0.5 size-4 shrink-0 text-emerald-700" />
           <AlertTriangle v-else class="mt-0.5 size-4 shrink-0 text-destructive" />
 
           <div class="flex min-w-0 flex-col gap-0.5">
             <span class="truncate text-sm text-foreground">
-              <template v-if="job.status === 'creating'">
+              <template v-if="job.status === 'pending_delay'">
+                Creating <span class="font-mono">{{ job.logicalName }}</span> in <span class="tabular-nums">{{ job.secondsLeft }}s</span>…
+              </template>
+              <template v-else-if="job.status === 'creating'">
                 Creating <span class="font-mono">{{ job.logicalName }}</span>…
               </template>
               <template v-else-if="job.status === 'ready'">
@@ -41,7 +46,10 @@ import { Spinner } from '@/components/ui/spinner'
             </span>
 
             <span class="text-xs text-muted-foreground">
-              <template v-if="job.status === 'creating'">
+              <template v-if="job.status === 'pending_delay'">
+                Click Cancel before countdown finishes to abort.
+              </template>
+              <template v-else-if="job.status === 'creating'">
                 You can keep using other pages while we finish setup.
               </template>
               <template v-else-if="job.status === 'ready'">
@@ -55,7 +63,7 @@ import { Spinner } from '@/components/ui/spinner'
         </div>
 
         <Button
-          v-if="job.status !== 'creating'"
+          v-if="job.status === 'ready' || job.status === 'failed'"
           type="button"
           variant="ghost"
           size="icon"
@@ -67,9 +75,23 @@ import { Spinner } from '@/components/ui/spinner'
         </Button>
       </div>
 
-      <div v-if="job.status === 'ready'" class="flex flex-wrap items-center justify-end gap-2">
+      <div v-if="job.status === 'pending_delay' || job.status === 'creating'" class="flex justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          :disabled="job.status === 'creating'"
+          @click="cancelPendingProvisioning(job.id)"
+        >
+          Cancel
+        </Button>
+      </div>
+
+      <div v-else-if="job.status === 'ready'" class="flex flex-wrap items-center justify-end gap-2">
         <Button as-child variant="outline" size="sm">
-          <Link :href="`/databases/${job.id}`">Open database</Link>
+          <Link :href="`/databases/${job.id}`" @click="scheduleAutoDismiss(job.id, 4000)">
+            Open database
+          </Link>
         </Button>
         <Button v-if="job.credential" size="sm" @click="openJobCredential(job.id)">
           View password
