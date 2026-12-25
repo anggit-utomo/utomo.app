@@ -59,3 +59,13 @@ _Avoid_: Admin console, pgAdmin clone, raw DB shell
 **Authority Mode**:
 A distinct, non-inheriting operational capability boundary inside **Database Studio** (`Explorer`, `Schema`, `Data`, `SQL`, `Insights`). Visibility or permission in one mode never grants authority in another.
 _Avoid_: Tab permission, Studio role, super-mode
+
+## Operations, Admission & Collaboration
+
+**Admission Gate**:
+The fail-closed per-node check (`P + B + W + M + H <= U` plus the `admission_paused` switch) that must pass before accepting new **Database Resource** provisioning, independent of commercial entitlement or **Founding 50** eligibility.
+_Avoid_: Waitlist, auto-scaler, tier quota
+
+**Organization Invitation**:
+A time-bound, single-use, hash-stored offer allowing a **Principal** to join an organization **Tenant** with a scoped role (`admin` or `member`). Accepting an invitation never transfers ownership or **Payer** responsibility.
+_Avoid_: Share link, team pass, account merge

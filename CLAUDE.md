@@ -129,6 +129,15 @@ For "how X works" depth (DI resolution, plugin sortOrder, route rules, scoped-co
 - **RoadRunner stdout invariant:** keep all boot/worker diagnostics on `stderr`; `stdout` is reserved for the RoadRunner RPC protocol (`STDOUT_BYTES=0`).
 - **Docs archive integrity:** never modify any file listed in `../docs/SHA256SUMS`.
 
+### Frontend, Tooling & Recurring Review Lessons
+- **Use `pnpm`, never `npm`:** `node_modules/` is managed by `pnpm`. Running `npm install` fails against `.pnpm` symlinks. Always use `pnpm add`, `pnpm exec shadcn-vue`, and `pnpm build`.
+- **Real `shadcn-vue` + semantic Vega tokens:** compose `Tabs`, `AlertDialog`, `Alert`, `Select`, `Table`, `Button`, `Badge`, `Card`, `Checkbox`, `Spinner`, `Input`, `Label` from `@/components/ui/*` (tracked on macOS under `app/ui/resources/js/Components/ui/`). Use Tailwind `@theme inline` classes (`bg-background`, `bg-card`, `text-foreground`, `bg-warning-bg`, `text-warning-fg`)—never raw `bg-[var(--...)]`, `space-x-*`/`space-y-*`, or redundant `overflow-x-auto` wrappers around `<Table>`.
+- **Button & dialog discipline:** keep **one** primary `<Button>` per surface; use `variant="outline"` for secondary actions and `AlertDialog` with `<AlertDialogAction variant="destructive">` for destructive confirms (verify generated `shadcn-vue` primitives actually accept `variant` before relying on it).
+- **Config, enums & imports:** never duplicate `config/*.php` numeric defaults in service constructors; bind `BackedEnum` request inputs directly (`#[FromBody]`); pass `BackedEnum` instances to query builder bindings; always import `use Throwable;` instead of inline `\Throwable`.
+- **Required audit & shared helpers:** inject `AuditLoggerInterface` as a **required** dependency (never nullable optional silently skipping audits) and audit `'denied'` / `'failed'` outcomes consistently. Reuse `App\Provisioning\Support\PgsqlIdentifierGuard` (including `assertClusterIdentifier()` / `parseTextArray()`) and `App\Provisioning\Support\Uuid::v4()` instead of duplicating regexes or UUID generators.
+- **PostgreSQL Studio & truthful metrics:** exclude expression indexes (`i.indexprs IS NULL`) when detecting stable unique row keys; never compute total counts from `LIMIT`-ed queries (run a separate `COUNT(*)`); handle nested `/* /* */ */` SQL block comments with a depth counter; guard non-`ready` resources uniformly with HTTP `409`.
+- **CodeMirror 6 reactivity:** wrap dynamic editor options (like `disabled` / `editable`) in a CodeMirror `Compartment` and reconfigure inside `watch()`.
+
 ### Agent skills
 
 ### Issue tracker
