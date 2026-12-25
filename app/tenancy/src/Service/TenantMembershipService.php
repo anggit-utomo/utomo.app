@@ -88,11 +88,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
             return null;
         });
 
-        if ($deniedReason !== null) {
-            $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.invitation_denied', 'tenant_invitation', null, $deniedReason);
-
-            throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
-        }
+        $this->throwIfDenied($deniedReason, $tenantId, $actorPrincipalId, 'tenant.invitation_denied', 'tenant_invitation', null);
 
         $this->audit->record(
             id: Uuid::v4(),
@@ -146,11 +142,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
             return null;
         });
 
-        if ($deniedReason !== null) {
-            $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.invitation_revoke_denied', 'tenant_invitation', $invitationId, $deniedReason);
-
-            throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
-        }
+        $this->throwIfDenied($deniedReason, $tenantId, $actorPrincipalId, 'tenant.invitation_revoke_denied', 'tenant_invitation', $invitationId);
 
         $this->audit->record(
             id: Uuid::v4(),
@@ -319,11 +311,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
             throw $exception;
         }
 
-        if ($deniedReason !== null) {
-            $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.member_role_update_denied', 'membership', $targetPrincipalId, $deniedReason);
-
-            throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
-        }
+        $this->throwIfDenied($deniedReason, $tenantId, $actorPrincipalId, 'tenant.member_role_update_denied', 'membership', $targetPrincipalId);
 
         $this->audit->record(
             id: Uuid::v4(),
@@ -385,11 +373,7 @@ class TenantMembershipService implements TenantMembershipServiceInterface
             return null;
         });
 
-        if ($deniedReason !== null) {
-            $this->recordDenied($tenantId, $actorPrincipalId, 'tenant.ownership_transfer_denied', 'tenant', $tenantId, $deniedReason);
-
-            throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
-        }
+        $this->throwIfDenied($deniedReason, $tenantId, $actorPrincipalId, 'tenant.ownership_transfer_denied', 'tenant', $tenantId);
 
         $this->audit->record(
             id: Uuid::v4(),
@@ -445,24 +429,30 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         return MembershipRole::from((string) $row['role']);
     }
 
-    private function recordDenied(
+    private function throwIfDenied(
+        ?string $deniedReason,
         string $tenantId,
-        string $principalId,
+        string $actorPrincipalId,
         string $action,
         string $targetType,
         ?string $targetId,
-        string $reasonCode,
     ): void {
+        if ($deniedReason === null) {
+            return;
+        }
+
         $this->audit->record(
             id: Uuid::v4(),
             tenantId: $tenantId,
-            principalId: $principalId,
+            principalId: $actorPrincipalId,
             action: $action,
             targetType: $targetType,
             targetId: $targetId,
             targetGeneration: null,
             outcome: 'denied',
-            metadata: ['reason_code' => $reasonCode],
+            metadata: ['reason_code' => $deniedReason],
         );
+
+        throw TenantAccessDeniedException::ownerRequired($actorPrincipalId, $tenantId);
     }
 }

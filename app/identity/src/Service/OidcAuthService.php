@@ -112,7 +112,9 @@ class OidcAuthService implements OidcAuthServiceInterface
         }
         $normalizedEmail = strtolower(trim($identity->email));
 
-        /** @var array{status: string, principal_id: ?string, tenant_id: ?string, linked: bool, created: bool, reason_code: ?string} $resolved */
+        /**
+         * @var array{status: 'ok', principal_id: string, tenant_id: ?string, linked: bool, created: bool}|array{status: 'denied', principal_id: string, tenant_id: ?string, reason_code: string} $resolved
+         */
         $resolved = $this->transactions->transaction(function () use ($identity, $normalizedEmail): array {
             $existingLink = $this->queryBuilder->create()
                 ->table('oidc_identities')
@@ -132,7 +134,6 @@ class OidcAuthService implements OidcAuthServiceInterface
                     'tenant_id' => $tenantId,
                     'linked' => false,
                     'created' => false,
-                    'reason_code' => null,
                 ];
             }
 
@@ -154,8 +155,6 @@ class OidcAuthService implements OidcAuthServiceInterface
                         'status' => 'denied',
                         'principal_id' => $principalId,
                         'tenant_id' => $tenantId,
-                        'linked' => false,
-                        'created' => false,
                         'reason_code' => !$localVerified ? 'local_email_unverified' : 'provider_email_unverified',
                     ];
                 }
@@ -177,7 +176,6 @@ class OidcAuthService implements OidcAuthServiceInterface
                     'tenant_id' => $tenantId,
                     'linked' => true,
                     'created' => false,
-                    'reason_code' => null,
                 ];
             }
 
@@ -212,12 +210,11 @@ class OidcAuthService implements OidcAuthServiceInterface
                 'tenant_id' => $signupResult['tenant_id'],
                 'linked' => false,
                 'created' => true,
-                'reason_code' => null,
             ];
         });
 
         if ($resolved['status'] === 'denied') {
-            if ($resolved['tenant_id'] !== null && $resolved['principal_id'] !== null && $resolved['reason_code'] !== null) {
+            if ($resolved['tenant_id'] !== null) {
                 $this->audit->record(
                     id: Uuid::v4(),
                     tenantId: $resolved['tenant_id'],
