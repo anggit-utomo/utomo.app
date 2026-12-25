@@ -106,3 +106,23 @@ it('re-renders Auth/Register with 422 and field error on weak password', functio
     expect($payload['props']['old']['email'] ?? null)->toBe('weak@utomo.app');
     expect($payload['props']['old']['tenantName'] ?? null)->toBe('Acme');
 });
+
+it('clears auth session keys cleanly on logout and redirects to /login', function (): void {
+    [$app, $session] = bootAppWithStartedSession();
+
+    $session->set('auth_session_id', 'session-abc');
+    $session->set('principal_id', 'principal-abc');
+    $session->set('tenant_id', 'tenant-abc');
+    $session->set('project_id', 'project-abc');
+
+    /** @var AuthController $controller */
+    $controller = $app->container->get(AuthController::class);
+    $response = $controller->logout();
+
+    expect($response->statusCode())->toBe(303);
+    expect($response->headers()['Location'] ?? null)->toBe('/login');
+    expect($session->has('auth_session_id'))->toBeFalse();
+    expect($session->has('principal_id'))->toBeFalse();
+    expect($session->has('tenant_id'))->toBeFalse();
+    expect($session->has('project_id'))->toBeFalse();
+});

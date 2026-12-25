@@ -159,10 +159,10 @@ class AuthController
             $this->auth->revokeSession($sessionId);
         }
 
-        $this->session->forget('auth_session_id');
-        $this->session->forget('principal_id');
-        $this->session->forget('tenant_id');
-        $this->session->forget('project_id');
+        $this->session->remove('auth_session_id');
+        $this->session->remove('principal_id');
+        $this->session->remove('tenant_id');
+        $this->session->remove('project_id');
 
         return $this->redirector->toRoute('login');
     }
