@@ -158,15 +158,18 @@ class DashboardController
             ])->withStatus(404);
         }
 
-        $allEvents = $this->audit->listForTenant($tenantId, $principalId);
-        $scopedEvents = array_values(array_filter(
-            $allEvents,
-            static fn (array $event): bool => ($event['target_id'] ?? null) === $id,
-        ));
+        $scopedEvents = $this->queryBuilder->create()
+            ->table('audit_events')
+            ->select('id', 'action', 'target_type', 'target_id', 'outcome', 'created_at')
+            ->where('tenant_id', '=', $tenantId)
+            ->where('target_id', '=', $id)
+            ->orderBy('created_at', 'DESC')
+            ->limit(15)
+            ->get();
 
-        $baseProps = $this->viewModels->dashboardProps($allocation, [$row], array_slice($scopedEvents, 0, 15));
-        $host = $this->config->getString('tenant_database.host', '127.0.0.1');
-        $port = $this->config->getInt('tenant_database.port', 5434);
+        $baseProps = $this->viewModels->dashboardProps($allocation, [$row], $scopedEvents);
+        $host = $this->config->getString('tenant_database.host');
+        $port = $this->config->getInt('tenant_database.port');
         $dbName = (string) ($row['db_name'] ?? $row['logical_name'] ?? '');
         $roleName = (string) ($row['role_name'] ?? '');
 
@@ -187,16 +190,12 @@ class DashboardController
 
     private function isAdmissionPaused(): bool
     {
-        try {
-            $state = $this->queryBuilder->create()
-                ->table('node_capacity_state')
-                ->select('admission_paused')
-                ->first();
+        $state = $this->queryBuilder->create()
+            ->table('node_capacity_state')
+            ->select('admission_paused')
+            ->first();
 
-            return (bool) ($state['admission_paused'] ?? false);
-        } catch (\Throwable) {
-            return false;
-        }
+        return (bool) ($state['admission_paused'] ?? false);
     }
 
     #[Post('/founding50/claim', name: 'founding50.claim')]

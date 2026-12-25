@@ -195,8 +195,10 @@ const confirmRevoke = async (): Promise<void> => {
               <SelectItem value="active">Active (hide deleted)</SelectItem>
               <SelectItem value="all">All statuses</SelectItem>
               <SelectItem value="ready">Ready</SelectItem>
+              <SelectItem value="provisioning">Provisioning</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
               <SelectItem value="suspended">Suspended</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
               <SelectItem value="deleted">Deleted</SelectItem>
             </SelectGroup>
           </SelectContent>

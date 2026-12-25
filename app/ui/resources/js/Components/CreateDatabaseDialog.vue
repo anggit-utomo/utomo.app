@@ -83,7 +83,7 @@ const submit = async (): Promise<void> => {
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
       <DialogContent
-        class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-5 shadow-modal"
+        class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-5 shadow-modal"
       >
         <div class="flex flex-col gap-1">
           <DialogTitle class="text-base text-foreground">Create PostgreSQL database</DialogTitle>
@@ -93,7 +93,11 @@ const submit = async (): Promise<void> => {
         </div>
 
         <form class="mt-5 flex flex-col gap-4" @submit.prevent="submit">
-          <Alert v-if="errorMessage" :variant="errorKind === 'rate_limit' ? 'default' : 'destructive'">
+          <Alert
+            v-if="errorMessage && errorKind !== 'validation'"
+            :variant="errorKind === 'rate_limit' ? 'default' : 'destructive'"
+            :class="errorKind === 'rate_limit' ? 'bg-warning-bg text-warning-fg' : ''"
+          >
             <AlertDescription>{{ errorMessage }}</AlertDescription>
           </Alert>
 
@@ -104,11 +108,14 @@ const submit = async (): Promise<void> => {
               v-model="logicalName"
               type="text"
               required
+              autofocus
               autocomplete="off"
+              :aria-invalid="errorKind === 'validation'"
               class="font-mono"
               placeholder="app-production"
             />
-            <p class="text-xs text-muted-foreground">Use lowercase letters, numbers, underscores, or hyphens.</p>
+            <p v-if="errorKind === 'validation' && errorMessage" class="text-xs text-destructive">{{ errorMessage }}</p>
+            <p v-else class="text-xs text-muted-foreground">Use lowercase letters, numbers, underscores, or hyphens.</p>
           </div>
 
           <div class="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

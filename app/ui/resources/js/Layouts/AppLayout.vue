@@ -90,7 +90,7 @@ const logout = (): void => {
 
           <div
             v-if="studioContext"
-            class="hidden min-w-0 items-center gap-2 border-l border-border pl-4 lg:flex"
+            class="hidden min-w-0 items-center gap-2 border-l border-border pl-4 md:flex"
           >
             <span class="truncate font-mono text-xs text-foreground">
               {{ studioContext.logicalName }}
@@ -116,7 +116,7 @@ const logout = (): void => {
       <DialogPortal>
         <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
         <DialogContent
-          class="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col gap-6 border-r border-border bg-card p-5 shadow-modal"
+          class="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col gap-6 bg-card p-5 shadow-modal"
         >
           <div class="flex items-center justify-between">
             <DialogTitle class="text-sm text-foreground">utomo.app</DialogTitle>
@@ -161,6 +161,6 @@ const logout = (): void => {
       <slot />
     </main>
 
-    <Toaster position="bottom-right" :toast-options="{ style: { background: 'var(--card)', color: 'var(--foreground)', border: '1px solid var(--border)' } }" />
+    <Toaster position="bottom-right" :toast-options="{ style: { background: 'var(--card)', color: 'var(--foreground)' } }" />
   </div>
 </template>

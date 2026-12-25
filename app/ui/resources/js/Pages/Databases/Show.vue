@@ -386,7 +386,7 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
               <span>{{ lifecycleBusy ? 'Resuming…' : 'Resume database' }}</span>
             </Button>
             <Button
-              v-else
+              v-else-if="props.database.status === 'ready'"
               variant="outline"
               :disabled="lifecycleBusy"
               @click="suspendDialogOpen = true"

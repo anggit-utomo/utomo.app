@@ -12,6 +12,7 @@ use App\Tenancy\Enum\MembershipRole;
 use App\Ui\Contract\UiViewModelBuilderInterface;
 use App\Ui\Http\Middleware\CsrfMiddleware;
 use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
+use DateTimeImmutable;
 use Marko\Core\Exceptions\MarkoException;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
@@ -25,6 +26,7 @@ use Marko\Routing\Attributes\Post;
 use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
+use Marko\Routing\UrlGeneratorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
 #[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
@@ -37,6 +39,7 @@ class MembersController
         private readonly TenantServiceInterface $tenantService,
         private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly UiViewModelBuilderInterface $viewModels,
+        private readonly UrlGeneratorInterface $urls,
         private readonly Inertia $inertia,
         private readonly SessionInterface $session,
         private readonly RedirectorInterface $redirector,
@@ -54,14 +57,16 @@ class MembersController
         $allocation = $this->founding50->findForPrincipal($principalId);
 
         $members = [];
+        $membersError = null;
         $invitations = [];
         $currentRole = 'member';
 
         if ($tenantId !== null) {
             try {
                 $members = $this->membershipService->listMembers($principalId, $tenantId);
-            } catch (MarkoException) {
+            } catch (MarkoException $exception) {
                 $members = [];
+                $membersError = $exception->getMessage();
             }
 
             foreach ($members as $member) {
@@ -78,12 +83,12 @@ class MembersController
                 ->orderBy('expires_at', 'DESC')
                 ->get();
 
-            $now = new \DateTimeImmutable();
+            $now = new DateTimeImmutable();
             foreach ($rawInvitations as $inv) {
                 if (($inv['accepted_at'] ?? null) !== null || ($inv['revoked_at'] ?? null) !== null) {
                     continue;
                 }
-                $expiresAt = new \DateTimeImmutable((string) $inv['expires_at']);
+                $expiresAt = new DateTimeImmutable((string) $inv['expires_at']);
                 $invitations[] = [
                     'id' => (string) $inv['id'],
                     'invited_email' => (string) $inv['invited_email'],
@@ -99,6 +104,7 @@ class MembersController
         return $this->inertia->render($request, 'Members/Index', [
             'founding50' => $baseProps['founding50'],
             'members' => $members,
+            'membersError' => $membersError,
             'invitations' => $invitations,
             'currentPrincipalId' => $principalId,
             'currentRole' => $currentRole,
@@ -148,7 +154,7 @@ class MembersController
             'invitationId' => $result['invitation_id'],
             'role' => $result['role'],
             'expiresAt' => $result['expires_at'],
-            'acceptPath' => '/invitations/accept?token=' . urlencode($result['raw_token']),
+            'acceptPath' => $this->urls->route('invitations.accept.show') . '?token=' . urlencode($result['raw_token']),
         ], 201);
     }
 

@@ -56,13 +56,19 @@ interface InvitationItem {
   status: 'pending' | 'expired'
 }
 
-const props = defineProps<{
-  founding50: { slot_number: number; status: string } | null
-  members: MemberItem[]
-  invitations: InvitationItem[]
-  currentPrincipalId: string
-  currentRole: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    founding50: { slot_number: number; status: string } | null
+    members: MemberItem[]
+    membersError?: string | null
+    invitations: InvitationItem[]
+    currentPrincipalId: string
+    currentRole: string
+  }>(),
+  {
+    membersError: null,
+  },
+)
 
 const inviteDialogOpen = ref(false)
 const latestAcceptUrl = ref<string | null>(null)
@@ -163,6 +169,10 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
         </div>
         <Button v-if="canManage" @click="inviteDialogOpen = true">Invite member</Button>
       </div>
+
+      <Alert v-if="props.membersError" variant="destructive">
+        <AlertDescription>{{ props.membersError }}</AlertDescription>
+      </Alert>
 
       <Alert v-if="latestAcceptUrl">
         <div class="flex flex-wrap items-center justify-between gap-3">

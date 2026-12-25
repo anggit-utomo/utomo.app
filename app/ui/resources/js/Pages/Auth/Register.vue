@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Link, useForm } from '@inertiajs/vue3'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { Link, router, useForm } from '@inertiajs/vue3'
 import { csrfHeaders } from '@/lib/csrf'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -30,6 +30,7 @@ const props = withDefaults(
 )
 
 const statusAlert = ref<string | null>(null)
+const needsRefresh = ref(false)
 const form = useForm({
   tenantName: props.old?.tenantName ?? '',
   email: props.old?.email ?? '',
@@ -40,8 +41,27 @@ const tenantError = computed(() => form.errors.tenantName || props.errors?.tenan
 const emailError = computed(() => form.errors.email || props.errors?.email || null)
 const passwordError = computed(() => form.errors.password || props.errors?.password || null)
 
+const refreshPage = (): void => {
+  window.location.reload()
+}
+
+const offInvalid = router.on('invalid', (event) => {
+  const status = event.detail.response.status
+  if (status === 419) {
+    event.preventDefault()
+    statusAlert.value = 'Your session token expired. Refresh the page and try again.'
+    needsRefresh.value = true
+  } else if (status === 429) {
+    event.preventDefault()
+    statusAlert.value = 'Too many requests. Please wait a moment and try again.'
+    needsRefresh.value = false
+  }
+})
+onBeforeUnmount(() => offInvalid())
+
 const submit = (): void => {
   statusAlert.value = null
+  needsRefresh.value = false
   form.post('/register', {
     headers: csrfHeaders(),
     onError: () => {
@@ -63,7 +83,12 @@ const submit = (): void => {
 
       <CardContent class="flex flex-col gap-6">
         <Alert v-if="statusAlert" variant="destructive">
-          <AlertDescription>{{ statusAlert }}</AlertDescription>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <AlertDescription>{{ statusAlert }}</AlertDescription>
+            <Button v-if="needsRefresh" type="button" variant="outline" size="sm" @click="refreshPage">
+              Refresh page
+            </Button>
+          </div>
         </Alert>
 
         <form class="flex flex-col gap-4" @submit.prevent="submit">

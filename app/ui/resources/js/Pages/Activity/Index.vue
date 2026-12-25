@@ -81,6 +81,7 @@ const resetFilters = (): void => {
         <Input
           v-model="action"
           type="search"
+          aria-label="Filter by action"
           placeholder="Filter by action…"
           class="max-w-xs"
         />

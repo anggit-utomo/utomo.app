@@ -80,7 +80,7 @@ const submit = async (): Promise<void> => {
     <DialogPortal>
       <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
       <DialogContent
-        class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-card p-5 shadow-modal"
+        class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-5 shadow-modal"
       >
         <div class="flex flex-col gap-1">
           <DialogTitle class="text-base text-foreground">Invite member</DialogTitle>

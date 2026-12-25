@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Ui\Http;
 
-use App\Audit\Contract\AuditLoggerInterface;
 use App\Billing\Contract\Founding50AllocatorInterface;
 use App\Identity\Contract\AuthServiceInterface;
 use App\Ui\Contract\UiViewModelBuilderInterface;
@@ -12,6 +11,7 @@ use App\Ui\Http\Middleware\CsrfMiddleware;
 use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use Marko\Inertia\Inertia;
+use Marko\RateLimiter\Middleware\RateLimitMiddleware;
 use Marko\Routing\Attributes\FromQuery;
 use Marko\Routing\Attributes\Get;
 use Marko\Routing\Attributes\Middleware;
@@ -20,7 +20,7 @@ use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
 
-#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class)]
+#[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class ActivityController
 {
     private const int PER_PAGE = 25;
@@ -28,7 +28,6 @@ class ActivityController
     public function __construct(
         private readonly AuthServiceInterface $auth,
         private readonly Founding50AllocatorInterface $founding50,
-        private readonly AuditLoggerInterface $audit,
         private readonly QueryBuilderFactoryInterface $queryBuilder,
         private readonly UiViewModelBuilderInterface $viewModels,
         private readonly Inertia $inertia,
@@ -50,34 +49,50 @@ class ActivityController
 
         $tenantId = $this->resolveTenantId($principalId);
         $allocation = $this->founding50->findForPrincipal($principalId);
-        $allEvents = $tenantId === null ? [] : $this->audit->listForTenant($tenantId, $principalId);
 
         $outcomeFilter = strtolower(trim($outcome));
-        $actionFilter = strtolower(trim($action));
+        $actionFilter = trim($action);
 
-        $filtered = array_values(array_filter(
-            $allEvents,
-            static function (array $event) use ($outcomeFilter, $actionFilter): bool {
-                if ($outcomeFilter !== '' && $outcomeFilter !== 'all') {
-                    if (strtolower((string) ($event['outcome'] ?? '')) !== $outcomeFilter) {
-                        return false;
-                    }
-                }
-                if ($actionFilter !== '') {
-                    if (!str_contains(strtolower((string) ($event['action'] ?? '')), $actionFilter)) {
-                        return false;
-                    }
-                }
+        $pageItems = [];
+        $total = 0;
+        $lastPage = 1;
+        $currentPage = 1;
 
-                return true;
-            },
-        ));
+        if ($tenantId !== null) {
+            $countQuery = $this->queryBuilder->create()
+                ->table('audit_events')
+                ->where('tenant_id', '=', $tenantId);
 
-        $total = count($filtered);
-        $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
-        $currentPage = max(1, min($page, $lastPage));
-        $offset = ($currentPage - 1) * self::PER_PAGE;
-        $pageItems = array_slice($filtered, $offset, self::PER_PAGE);
+            if ($outcomeFilter !== '' && $outcomeFilter !== 'all') {
+                $countQuery->where('outcome', '=', $outcomeFilter);
+            }
+            if ($actionFilter !== '') {
+                $countQuery->where('action', 'ILIKE', '%' . $actionFilter . '%');
+            }
+
+            $total = $countQuery->count();
+            $lastPage = max(1, (int) ceil($total / self::PER_PAGE));
+            $currentPage = max(1, min($page, $lastPage));
+            $offset = ($currentPage - 1) * self::PER_PAGE;
+
+            $itemsQuery = $this->queryBuilder->create()
+                ->table('audit_events')
+                ->select('id', 'action', 'target_type', 'target_id', 'outcome', 'created_at')
+                ->where('tenant_id', '=', $tenantId);
+
+            if ($outcomeFilter !== '' && $outcomeFilter !== 'all') {
+                $itemsQuery->where('outcome', '=', $outcomeFilter);
+            }
+            if ($actionFilter !== '') {
+                $itemsQuery->where('action', 'ILIKE', '%' . $actionFilter . '%');
+            }
+
+            $pageItems = $itemsQuery
+                ->orderBy('created_at', 'DESC')
+                ->limit(self::PER_PAGE)
+                ->offset($offset)
+                ->get();
+        }
 
         $baseProps = $this->viewModels->dashboardProps($allocation, [], $pageItems);
 
@@ -86,7 +101,7 @@ class ActivityController
             'auditEvents' => $baseProps['auditEvents'],
             'filters' => [
                 'outcome' => $outcomeFilter === '' ? 'all' : $outcomeFilter,
-                'action' => trim($action),
+                'action' => $actionFilter,
             ],
             'pagination' => [
                 'currentPage' => $currentPage,

@@ -11,6 +11,7 @@ use App\Identity\Exception\AuthenticationException;
 use App\Ui\Contract\UiViewModelBuilderInterface;
 use App\Ui\Http\Middleware\CsrfMiddleware;
 use App\Ui\Http\Middleware\SecurityHeadersMiddleware;
+use InvalidArgumentException;
 use Marko\Config\ConfigRepositoryInterface;
 use Marko\Core\Exceptions\MarkoException;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
@@ -26,6 +27,7 @@ use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
+use Throwable;
 
 #[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class AuthController
@@ -113,7 +115,7 @@ class AuthController
 
         try {
             $result = $this->signup->signup($trimmedEmail, $password, $trimmedTenant);
-        } catch (AuthenticationException|MarkoException|\InvalidArgumentException $exception) {
+        } catch (AuthenticationException|MarkoException|InvalidArgumentException $exception) {
             $message = $exception->getMessage();
             $lower = strtolower($message);
             $field = str_contains($lower, 'password')
@@ -142,7 +144,7 @@ class AuthController
                 $trimmedEmail,
                 $baseUrl,
             );
-        } catch (\Throwable) {
+        } catch (Throwable) {
             // Do not block registration if mail transport is temporarily unavailable.
         }
 
@@ -228,7 +230,7 @@ class AuthController
                 (string) $principal['email'],
                 $baseUrl,
             );
-        } catch (\Throwable) {
+        } catch (Throwable) {
             return Response::json(['error' => 'Unable to send verification email right now. Please try again shortly.'], 503);
         }
 

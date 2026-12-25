@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/vue3'
 import { CheckCircle2, AlertTriangle } from 'lucide-vue-next'
 import { ref } from 'vue'
 import { csrfHeaders } from '@/lib/csrf'
+import { parseApiError } from '@/lib/http'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -33,13 +34,12 @@ const resend = async (): Promise<void> => {
       method: 'POST',
       headers: csrfHeaders({ Accept: 'application/json' }),
     })
-    const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string }
+    const data = res.ok ? ((await res.json().catch(() => ({}))) as { message?: string }) : null
     if (res.ok) {
-      resendMessage.value = data.message ?? 'Verification email sent. Check your inbox.'
-    } else if (res.status === 429) {
-      resendError.value = 'Too many requests. Please wait a moment and try again.'
+      resendMessage.value = data?.message ?? 'Verification email sent. Check your inbox.'
     } else {
-      resendError.value = data.error ?? 'Unable to resend verification email.'
+      const err = await parseApiError(res, 'Unable to resend verification email.')
+      resendError.value = err.message
     }
   } catch {
     resendError.value = 'Network error. Please try again.'
