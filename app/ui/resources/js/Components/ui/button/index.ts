@@ -4,30 +4,33 @@ import { cva } from "class-variance-authority"
 export { default as Button } from "./Button.vue"
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-[transform,opacity,background-color,color,box-shadow] duration-150 ease-[var(--vega-ease)] active:not-disabled:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-ring focus-visible:ring-2 focus-visible:ring-offset-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40",
+  "group/button relative hit-area inline-flex shrink-0 items-center justify-center rounded-md border border-transparent text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow,scale,opacity] duration-150 ease-out outline-none select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none disabled:opacity-60 aria-invalid:ring-1 aria-invalid:ring-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-primary hover:bg-primary/90",
-        destructive:
-          "bg-secondary text-destructive shadow-button hover:bg-accent focus-visible:ring-destructive/40",
+          "bg-primary text-primary-foreground shadow-primary hover:bg-[color-mix(in_oklab,var(--primary)_93%,var(--primary-foreground))]",
         outline:
-          "bg-secondary text-secondary-foreground shadow-button hover:bg-accent hover:text-accent-foreground",
+          "bg-secondary text-secondary-foreground shadow-button hover:bg-[color-mix(in_oklab,var(--secondary)_96%,var(--foreground))] aria-expanded:bg-[color-mix(in_oklab,var(--secondary)_96%,var(--foreground))]",
         secondary:
-          "bg-secondary text-secondary-foreground shadow-button hover:bg-accent",
+          "bg-secondary text-secondary-foreground shadow-button hover:bg-[color-mix(in_oklab,var(--secondary)_96%,var(--foreground))] aria-expanded:bg-[color-mix(in_oklab,var(--secondary)_96%,var(--foreground))]",
         ghost:
-          "hover:bg-accent hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 hover:underline",
+          "text-foreground hover:bg-accent aria-expanded:bg-accent",
+        destructive:
+          "bg-secondary text-destructive shadow-button hover:bg-[color-mix(in_oklab,var(--secondary)_96%,var(--foreground))] focus-visible:outline-destructive",
+        link: "text-primary link-underline motion-safe:active:not-aria-[haspopup]:scale-100",
       },
       size: {
-        "default": "h-9 px-4 py-2 has-[>svg]:px-3",
-        "xs": "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        "sm": "h-8 rounded-md gap-1.5 px-3 has-[>svg]:px-2.5",
-        "lg": "h-10 rounded-md px-6 has-[>svg]:px-4",
-        "icon": "size-9",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8",
+        default:
+          "h-9 gap-1.5 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
+        xs: "h-6 gap-1 px-2 text-xs has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 motion-safe:active:not-aria-[haspopup]:scale-[0.94] [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-8 gap-1 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
+        lg: "h-10 gap-1.5 px-3.5 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+        icon: "size-9",
+        "icon-xs":
+          "size-6 motion-safe:active:not-aria-[haspopup]:scale-[0.92] [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm":
+          "size-8 motion-safe:active:not-aria-[haspopup]:scale-[0.95]",
         "icon-lg": "size-10",
       },
     },

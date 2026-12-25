@@ -20,7 +20,7 @@ const delegatedProps = reactiveOmit(props, "class", "variant")
     v-bind="delegatedProps"
     :class="cn(
       buttonVariants({ variant: props.variant }),
-      props.variant === 'destructive' && 'bg-destructive text-white shadow-primary hover:bg-destructive/90 dark:bg-destructive/80',
+      props.variant === 'destructive' && 'bg-red-600 text-white hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500',
       props.class,
     )"
   >

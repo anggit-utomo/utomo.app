@@ -17,6 +17,12 @@ importers:
       '@codemirror/view':
         specifier: ^6.44.4
         version: 6.44.4
+      '@fontsource-variable/inter':
+        specifier: ^5.3.2
+        version: 5.3.2
+      '@fontsource-variable/paper-mono':
+        specifier: ^5.2.1
+        version: 5.2.1
       '@inertiajs/vue3':
         specifier: ^2.0.0
         version: 2.3.29(debug@4.4.3)(vue@3.5.48(typescript@5.9.3))
@@ -345,6 +351,12 @@ packages:
     resolution: {integrity: sha512-M/rz+q5wlYp4F/lb7fb6Z+BdHu8A7NDOU6EBX+JZx62VlvQkYs2l3kCM/AyyNd1pu8BEwWMgTfwC6K78FmTJGw==}
     peerDependencies:
       vue: '>=3.3.0'
+
+  '@fontsource-variable/inter@5.3.2':
+    resolution: {integrity: sha512-uCZvVMkXSHx/ZIfx4ahVFFH1iyI+Lm2utPI5X12NXXfoAjWBm50tC6N9clm5vBrAl0Fm0sa5Vrnr1qYGcEs67A==}
+
+  '@fontsource-variable/paper-mono@5.2.1':
+    resolution: {integrity: sha512-fALrBXeC26DiZdHtZDuZvNDkpqxxz3CfRXAA2YXUnIsG19BSMOWwBrRIel7o4MdnYHccXVpdg8zdRYmCUKwLqA==}
 
   '@hono/node-server@2.1.13':
     resolution: {integrity: sha512-/GunSCimhJKMmv3jREzs5qk1DlWxjETtyxlqsQBSEsG7LUUeVpD2VEwrDsCqU4jdedRodnhJpOHW/64iugnQiw==}
@@ -2641,6 +2653,10 @@ snapshots:
       '@floating-ui/dom': 1.8.1
       '@floating-ui/utils': 0.2.13
       vue: 3.5.48(typescript@5.9.3)
+
+  '@fontsource-variable/inter@5.3.2': {}
+
+  '@fontsource-variable/paper-mono@5.2.1': {}
 
   '@hono/node-server@2.1.13(hono@4.13.28)':
     dependencies:

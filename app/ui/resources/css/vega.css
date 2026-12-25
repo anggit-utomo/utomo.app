@@ -1,6 +1,25 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/paper-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Liberation Sans"), local("Helvetica");
+  size-adjust: 107.7%;
+  ascent-override: 89.95%;
+  descent-override: 22.4%;
+  line-gap-override: 0%;
+}
+
+@theme {
+  --font-mono: "Paper Mono Variable", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
 
 @theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -19,15 +38,37 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --color-warning-bg: var(--vega-warning-bg);
   --color-warning-fg: var(--vega-warning-fg);
+
+  /* Radius ladder: --radius is the container (8px). Controls are 6px. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-2xl: calc(var(--radius) + 6px);
+
+  /* Type: body and controls 13/20, captions 11/16 with subtle tracking. */
+  --text-xs: 0.6875rem;
+  --text-xs--line-height: 1rem;
+  --text-xs--letter-spacing: 0.02em;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+
+  /* Motion: strong ease-out for user-triggered transitions. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 /*
- * utomo.app Vega Design System Tokens (see ../../DESIGN.md)
+ * utomo.app Vega Design System Tokens (ported from shadcn-vega-faiz/src/index.css)
  * - Soft grey ground (#f9f9f9), white raised surfaces (#ffffff), one black primary action (#202020)
  * - Single font weight (500): hierarchy via size, spacing, and contrast
- * - Full semantic light/dark tokens + 7 crisp elevation utilities + prefers-reduced-motion
+ * - Full semantic light/dark tokens + @utility elevation recipes + field-surface + hit-area
  */
 :root {
   --background: #f9f9f9;
@@ -48,6 +89,12 @@
   --border: #d9d9d9;
   --input: #f0f0f0;
   --ring: #838383;
+  --chart-1: oklch(0.809 0.105 251.813);
+  --chart-2: oklch(0.623 0.214 259.815);
+  --chart-3: oklch(0.546 0.245 262.881);
+  --chart-4: oklch(0.488 0.243 264.376);
+  --chart-5: oklch(0.424 0.199 265.638);
+  --radius: 0.5rem;
 
   /* Backward-compatible aliases for existing Phase 1/2 components */
   --vega-ground: var(--background);
@@ -96,104 +143,261 @@
   --vega-neutral-fg: #d4d4d8;
 }
 
-.dark .vega-surface,
-.dark [data-raised="true"] {
+/* Dark step-shift: controls on a raised surface step up two tones so they stay pressable. */
+.dark
+  :is(
+    [data-slot="card"],
+    [data-slot="table-container"],
+    [data-slot$="-content"],
+    [data-slot$="-popup"],
+    .vega-surface,
+    [data-raised="true"]
+  ) {
   --secondary: #2a2a2a;
   --muted: #2a2a2a;
   --input: #2a2a2a;
 }
 
-html,
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-weight: var(--vega-weight);
-  font-family: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+/* Shadow recipes (composable with ring-* utilities via --tw-shadow). */
+@utility shadow-button {
+  --tw-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12), 0 0 0 1px rgb(32 32 32 / 0.08);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow:
+      0 0 0 0.5px color-mix(in oklab, var(--secondary) 88%, white),
+      0 1px 2px 0 rgb(0 0 0 / 0.5);
+  }
 }
 
-code,
-pre,
-.font-mono {
-  font-family: "Paper Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+@utility shadow-primary {
+  --tw-shadow:
+    inset 0 1px 0 0 rgb(255 255 255 / 0.12),
+    0 1px 2px 0 rgb(32 32 32 / 0.16);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow: 0 0 0 0.5px var(--primary), 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  }
 }
 
-/* Elevation utilities (DESIGN.md §5) */
-.shadow-button {
-  box-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12), 0 0 0 1px rgb(32 32 32 / 0.08);
-}
-
-.shadow-primary {
-  box-shadow: inset 0 1px 0 0 rgb(255 255 255 / 0.12), 0 1px 2px 0 rgb(32 32 32 / 0.16);
-}
-
-.shadow-badge {
-  box-shadow: 0 1px 2px 0 color-mix(in srgb, currentColor 16%, transparent),
+@utility shadow-badge {
+  --tw-shadow:
+    0 1px 2px 0 color-mix(in srgb, currentColor 16%, transparent),
     0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow:
+      0 0 0 0.5px color-mix(in srgb, currentColor 34%, #000),
+      0 1px 2px 0 rgb(0 0 0 / 0.5);
+  }
 }
 
-.shadow-table {
-  box-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12);
-}
-
-.shadow-card {
-  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.07),
-    0 1px 2px 0 rgb(32 32 32 / 0.12),
+@utility shadow-card {
+  --tw-shadow:
+    0 0 0 1px rgb(32 32 32 / 0.07), 0 1px 2px 0 rgb(32 32 32 / 0.12),
     0 3px 4px -2px rgb(32 32 32 / 0.08);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow:
+      0 0 0 0.5px #3a3a3a, 0 1px 2px 0 rgb(0 0 0 / 0.5),
+      0 3px 4px -2px rgb(0 0 0 / 0.4);
+  }
 }
 
-.shadow-menu {
-  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.08),
-    0 1px 2px 0 rgb(32 32 32 / 0.12),
+@utility shadow-table {
+  --tw-shadow: 0 1px 2px 0 rgb(32 32 32 / 0.12);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.5);
+  }
+}
+
+@utility shadow-menu {
+  --tw-shadow:
+    0 0 0 1px rgb(32 32 32 / 0.08), 0 1px 2px 0 rgb(32 32 32 / 0.12),
     0 4px 8px -4px rgb(32 32 32 / 0.16);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow:
+      0 0 0 0.5px #484848, 0 1px 2px 0 rgb(0 0 0 / 0.5),
+      0 4px 8px -4px rgb(0 0 0 / 0.5);
+  }
 }
 
-.shadow-modal {
-  box-shadow: 0 0 0 1px rgb(32 32 32 / 0.07),
-    0 1px 2px 0 rgb(32 32 32 / 0.14),
+@utility shadow-modal {
+  --tw-shadow:
+    0 0 0 1px rgb(32 32 32 / 0.07), 0 1px 2px 0 rgb(32 32 32 / 0.14),
     0 6px 8px -4px rgb(32 32 32 / 0.14);
+  box-shadow:
+    var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000),
+    var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000),
+    var(--tw-shadow);
+
+  @variant dark {
+    --tw-shadow:
+      0 0 0 0.5px #484848, 0 1px 2px 0 rgb(0 0 0 / 0.5),
+      0 6px 8px -4px rgb(0 0 0 / 0.5);
+  }
 }
 
-.dark .shadow-button {
-  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--secondary) 88%, white), 0 1px 2px 0 rgb(0 0 0 / 0.5);
-}
-
-.dark .shadow-primary {
-  box-shadow: 0 0 0 0.5px var(--primary), 0 1px 2px 0 rgb(0 0 0 / 0.5);
-}
-
-.dark .shadow-badge {
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, currentColor 34%, #000), 0 1px 2px 0 rgb(0 0 0 / 0.5);
-}
-
-.dark .shadow-table {
-  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.5);
-}
-
-.dark .shadow-card {
-  box-shadow: 0 0 0 0.5px #3a3a3a, 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 3px 4px -2px rgb(0 0 0 / 0.4);
-}
-
-.dark .shadow-menu {
-  box-shadow: 0 0 0 0.5px #484848, 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 4px 8px -4px rgb(0 0 0 / 0.5);
-}
-
-.dark .shadow-modal {
-  box-shadow: 0 0 0 0.5px #484848, 0 1px 2px 0 rgb(0 0 0 / 0.5), 0 6px 8px -4px rgb(0 0 0 / 0.5);
-}
-
-.field-surface {
+/* Field surface: crisp hairline shadow at rest, firmer edge on hover/focus, red edge on invalid. */
+@utility field-surface {
   background-color: var(--card);
   color: var(--foreground);
-  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.08),
-    0 1px 1px -1px rgb(0 0 0 / 0.1),
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08), 0 1px 1px -1px rgb(0 0 0 / 0.1),
     0 1px 2px 0 rgb(0 0 0 / 0.05);
+  transition-property: box-shadow, background-color, color;
+  transition-duration: 140ms;
+  transition-timing-function: ease;
+
+  &:hover {
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.13), 0 1px 1px -1px rgb(0 0 0 / 0.12),
+      0 1px 2px 0 rgb(0 0 0 / 0.06);
+  }
+  &:is(:focus, [data-open], [data-state="open"], :has(:focus:not([popover] *))) {
+    box-shadow:
+      0 0 0 1px rgb(0 0 0 / 0.28), 0 1px 2px 0 rgb(0 0 0 / 0.06);
+  }
+  &:is([aria-invalid="true"], :has([aria-invalid="true"]:not([popover] *))) {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--destructive) 55%, transparent),
+      0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  &:is([aria-invalid="true"], :has([aria-invalid="true"]:not([popover] *))):is(
+      :focus,
+      :has(:focus:not([popover] *))
+    ) {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--destructive) 80%, transparent),
+      0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+  &:is(:disabled, [data-disabled], :has(:disabled:not([popover] *))) {
+    background-color: rgb(0 0 0 / 0.02);
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  }
+
+  @variant dark {
+    box-shadow:
+      0 0 0 0.5px rgb(255 255 255 / 0.14), 0 1px 2px 0 rgb(0 0 0 / 0.4);
+
+    &:hover {
+      box-shadow:
+        0 0 0 0.5px rgb(255 255 255 / 0.2),
+        0 1px 2px 0 rgb(0 0 0 / 0.4);
+    }
+    &:is(:focus, [data-open], [data-state="open"], :has(:focus:not([popover] *))) {
+      box-shadow:
+        0 0 0 1px rgb(255 255 255 / 0.3), 0 1px 2px 0 rgb(0 0 0 / 0.4);
+    }
+    &:is([aria-invalid="true"], :has([aria-invalid="true"]:not([popover] *))) {
+      box-shadow:
+        0 0 0 1px color-mix(in srgb, var(--destructive) 50%, transparent),
+        0 1px 2px 0 rgb(0 0 0 / 0.4);
+    }
+    &:is(:disabled, [data-disabled], :has(:disabled:not([popover] *))) {
+      background-color: rgb(255 255 255 / 0.03);
+      box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.12);
+    }
+  }
 }
 
-.field-surface:focus {
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.28), 0 1px 2px 0 rgb(0 0 0 / 0.06);
-  outline: none;
+/* Inline links: subtle offset underline that firms up on hover. */
+@utility link-underline {
+  text-decoration-line: underline;
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.2em;
+  text-decoration-skip-ink: auto;
+  text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+  transition-property: color, text-decoration-color;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease-out);
+
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Touch hit target: keeps small controls compact visually with 44x44 tap area on coarse pointers. */
+@utility hit-area {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
+    }
+  }
+}
+
+/* Focus ring fix: restore solid outline when keyboard focus lands inside an outline-none control. */
+:focus-visible,
+:focus-visible *,
+:has(:focus-visible) {
+  --tw-outline-style: solid;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  html {
+    @apply font-sans;
+    font-synthesis: none;
+  }
+  body {
+    @apply bg-background font-medium text-foreground antialiased;
+    line-height: 1.5;
+  }
+  code:not([data-slot]),
+  pre:not([data-slot]) {
+    font-family: var(--font-mono);
+    font-size: 0.95em;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      --tw-enter-scale: 1 !important;
+      --tw-exit-scale: 1 !important;
+      --tw-enter-translate-x: 0 !important;
+      --tw-enter-translate-y: 0 !important;
+      --tw-exit-translate-x: 0 !important;
+      --tw-exit-translate-y: 0 !important;
+      --tw-enter-blur: 0 !important;
+      --tw-exit-blur: 0 !important;
+      --tw-enter-rotate: 0 !important;
+      --tw-exit-rotate: 0 !important;
+    }
+  }
 }
 
 .vega-surface {
@@ -245,11 +449,6 @@ pre,
   color: var(--muted-foreground);
   background-color: var(--muted);
   cursor: not-allowed;
-}
-
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

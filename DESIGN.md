@@ -131,7 +131,7 @@ motion:
 
 Tactile, quiet UI for **utomo.app** (PostgreSQL Platform Core, Database Cloud, and Database Studio). Adapted from the [Vega Design System](https://shadcn.faizintifada.com/DESIGN.md) onto **Vue 3 + Inertia + Tailwind CSS v4 + `shadcn-vue` (Reka UI) + CodeMirror 6**.
 
-> **Current migration note:** `app/ui/resources/css/vega.css` currently holds an early Phase 1 subset (`--vega-ground: #F5F5F5`, `--vega-ink: #111111`, weight `400`, radius `10px`, light-only). When implementing Phase 3 (`Ticket 07`), evolve `vega.css` to expose the full semantic CSS variables (`--background`, `--foreground`, `--card`, etc.), dark-mode tokens, single weight `500`, and elevation utilities below while preserving WCAG 2.2 AA contrast.
+> **Implementation status:** `app/ui/resources/css/vega.css` and `app/ui/resources/js/Components/ui/*` now port the full Vega tokens and component styles from `shadcn-vega-faiz/src` (`@custom-variant dark`, radius ladder, `13px`/`11px` type scale, `@utility` elevation recipes, `field-surface`, `link-underline`, `hit-area`, dark step-shift, `font-synthesis: none`, and `prefers-reduced-motion`). `@fontsource-variable/inter` (opsz) and `@fontsource-variable/paper-mono` are installed and bundled via Vite.
 
 ---
 
@@ -234,7 +234,10 @@ Single font weight everywhere: **Inter Variable `500` (`font-medium`)**. Monospa
 
 - Dialog backdrop: `rgb(0 0 0 / 0.3)` light / `rgb(0 0 0 / 0.9)` dark with `backdrop-blur-[2px]`.
 - **Never** add `border` to a surface that already uses a ring-shadow utility (avoids double edges).
-- **Fields** use `field-surface`: crisp `0.5px` ring at rest, `1px` darker ring on focus, `destructive` edge on invalid.
+- **Fields** use `field-surface`: crisp `0.5px` ring at rest, `1px` darker ring on focus/open (no competing `focus-visible:ring-2`), `destructive` edge on invalid.
+- **Inline links** use `link-underline` (subtle offset underline that firms up on hover).
+- **Touch targets** on small controls use `hit-area` (keeps visual size compact with an invisible `44×44px` hit area on coarse pointers).
+- **Component styling parity:** `Card` supports `size="default" | "sm"` via `--card-spacing`; `Badge` and `Alert` include `success` and `info` variants (`Alert` uses `ring-[0.5px]` container borders); `Checkbox` uses `inset-ring-[1.5px]`; `AlertDialogAction` (`variant="destructive"`) uses solid `bg-red-600`; active `TabsTrigger` uses `bg-secondary text-foreground shadow-button`.
 
 ### Shapes
 - `rounded-sm` (`4px`): menu items, checkboxes
