@@ -23,6 +23,7 @@ export interface ReadyCredentialPayload {
 }
 
 export interface ProvisioningJob {
+  clientKey: string
   id: string
   logicalName: string
   generation: number
@@ -159,6 +160,7 @@ const startPolling = (job: ProvisioningJob): void => {
 export const queueDatabaseCreation = (logicalName: string): void => {
   const tempId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
   const job = reactive<ProvisioningJob>({
+    clientKey: tempId,
     id: tempId,
     logicalName,
     generation: 1,

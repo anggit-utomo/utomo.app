@@ -13,14 +13,15 @@ import { Spinner } from '@/components/ui/spinner'
 </script>
 
 <template>
-  <div
-    v-if="provisioningJobs.length > 0"
+  <TransitionGroup
+    tag="div"
+    name="toast-card"
     class="pointer-events-none fixed right-4 bottom-4 z-30 flex w-[calc(100vw-2rem)] max-w-[360px] flex-col gap-2"
     aria-live="polite"
   >
     <div
       v-for="job in provisioningJobs"
-      :key="job.id"
+      :key="job.clientKey"
       class="pointer-events-auto flex flex-col gap-3 rounded-lg bg-card p-4 shadow-menu"
     >
       <div class="flex items-start justify-between gap-3">
@@ -98,5 +99,32 @@ import { Spinner } from '@/components/ui/spinner'
         </Button>
       </div>
     </div>
-  </div>
+  </TransitionGroup>
 </template>
+
+<style scoped>
+.toast-card-enter-active,
+.toast-card-leave-active,
+.toast-card-move {
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.toast-card-enter-from,
+.toast-card-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-card-enter-active,
+  .toast-card-leave-active,
+  .toast-card-move {
+    transition: opacity 150ms linear;
+  }
+
+  .toast-card-enter-from,
+  .toast-card-leave-to {
+    transform: none;
+  }
+}
+</style>
