@@ -1,0 +1,20 @@
+{
+    "name": "app/studio-data",
+    "description": "Database Studio bounded row browser and key-guarded mutations (H03).",
+    "type": "marko-module",
+    "require": {
+        "marko/core": "*",
+        "app/audit": "*",
+        "app/provisioning": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\StudioData\\": "src/"
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}
