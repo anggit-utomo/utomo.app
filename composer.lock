@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1ef95c17e4f80097ceb13901aa24dc46",
+    "content-hash": "69cda723591b30eb5f2cb25f6d088841",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -687,17 +687,17 @@
             "time": "2026-12-18T15:55:10+00:00"
         },
         {
-            "name": "marko/cache-file",
+            "name": "marko/cache-redis",
             "version": "0.18.0",
             "source": {
                 "type": "git",
-                "url": "https://github.com/marko-php/marko-cache-file.git",
-                "reference": "1cdfea101bf660ec9e37480db658d005b67c8d15"
+                "url": "https://github.com/marko-php/marko-cache-redis.git",
+                "reference": "b3c4d4d607824b92911319c41b6f28bd13f0ab5e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/marko-php/marko-cache-file/zipball/1cdfea101bf660ec9e37480db658d005b67c8d15",
-                "reference": "1cdfea101bf660ec9e37480db658d005b67c8d15",
+                "url": "https://api.github.com/repos/marko-php/marko-cache-redis/zipball/b3c4d4d607824b92911319c41b6f28bd13f0ab5e",
+                "reference": "b3c4d4d607824b92911319c41b6f28bd13f0ab5e",
                 "shasum": ""
             },
             "require": {
@@ -705,6 +705,8 @@
                 "marko/clock": "self.version",
                 "marko/config": "self.version",
                 "marko/core": "self.version",
+                "marko/encryption": "self.version",
+                "marko/redis": "self.version",
                 "php": "^8.6.0",
                 "psr/clock": "^1.0"
             },
@@ -720,16 +722,16 @@
             },
             "autoload": {
                 "psr-4": {
-                    "Marko\\Cache\\File\\": "src/"
+                    "Marko\\Cache\\Redis\\": "src/"
                 }
             },
             "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
-            "description": "File-based cache driver for Marko Framework",
+            "description": "Redis cache driver for Marko Framework",
             "support": {
-                "source": "https://github.com/marko-php/marko-cache-file/tree/0.18.0"
+                "source": "https://github.com/marko-php/marko-cache-redis/tree/0.18.0"
             },
             "time": "2026-12-18T15:55:10+00:00"
         },
@@ -1911,6 +1913,51 @@
             "time": "2026-12-18T15:55:10+00:00"
         },
         {
+            "name": "marko/redis",
+            "version": "0.18.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/marko-php/marko-redis.git",
+                "reference": "47f53e0854cc21aa803789ea0fc51039cd540919"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/marko-php/marko-redis/zipball/47f53e0854cc21aa803789ea0fc51039cd540919",
+                "reference": "47f53e0854cc21aa803789ea0fc51039cd540919",
+                "shasum": ""
+            },
+            "require": {
+                "marko/config": "self.version",
+                "marko/core": "self.version",
+                "php": "^8.6.0",
+                "predis/predis": "^3.8.1"
+            },
+            "require-dev": {
+                "marko/testing": "self.version",
+                "pestphp/pest": "^5.3"
+            },
+            "type": "marko-module",
+            "extra": {
+                "marko": {
+                    "module": true
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Marko\\Redis\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Shared Redis connections for Marko Framework",
+            "support": {
+                "source": "https://github.com/marko-php/marko-redis/tree/0.18.0"
+            },
+            "time": "2026-12-17T16:59:38+00:00"
+        },
+        {
             "name": "marko/roadrunner",
             "version": "0.18.0",
             "source": {
@@ -2343,6 +2390,69 @@
                 }
             ],
             "time": "2026-11-26T08:19:16+00:00"
+        },
+        {
+            "name": "predis/predis",
+            "version": "v3.8.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/predis/predis.git",
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/predis/predis/zipball/8ff5e849413ea5891fe64582dcb070467adfb748",
+                "reference": "8ff5e849413ea5891fe64582dcb070467adfb748",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^7.2 || ^8.0",
+                "psr/http-message": "^1.1|^2.0"
+            },
+            "require-dev": {
+                "friendsofphp/php-cs-fixer": "^3.3",
+                "phpstan/phpstan": "^1.9",
+                "phpunit/phpcov": "^6.0 || ^8.0",
+                "phpunit/phpunit": "^8.0 || ^9.6"
+            },
+            "suggest": {
+                "ext-relay": "Faster connection with in-memory caching (>=0.6.2)"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Predis\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Till Krüss",
+                    "homepage": "https://till.im",
+                    "role": "Maintainer"
+                }
+            ],
+            "description": "A flexible and feature-complete Redis/Valkey client for PHP.",
+            "homepage": "http://github.com/predis/predis",
+            "keywords": [
+                "nosql",
+                "predis",
+                "redis"
+            ],
+            "support": {
+                "issues": "https://github.com/predis/predis/issues",
+                "source": "https://github.com/predis/predis/tree/v3.8.2"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/sponsors/tillkruss",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-12-18T20:46:59+00:00"
         },
         {
             "name": "psr/clock",

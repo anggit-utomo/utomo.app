@@ -17,10 +17,10 @@
         "marko/inertia-vue": "^0.18.0",
         "marko/roadrunner": "^0.18.0",
         "marko/session-database": "^0.18.0",
-        "marko/cache-file": "^0.18.0",
         "marko/queue-database": "^0.18.0",
         "marko/filesystem-s3": "^0.18.0",
-        "marko/mail-smtp": "^0.18.0"
+        "marko/mail-smtp": "^0.18.0",
+        "marko/cache-redis": "^0.18.0"
     },
     "require-dev": {
         "marko/devserver": "*",
