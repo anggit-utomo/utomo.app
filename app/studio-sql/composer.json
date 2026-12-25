@@ -1,0 +1,20 @@
+{
+    "name": "app/studio-sql",
+    "description": "Database Studio bounded single-statement SQL workspace with redacted audit (H04).",
+    "type": "marko-module",
+    "require": {
+        "marko/core": "*",
+        "app/audit": "*",
+        "app/provisioning": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\StudioSql\\": "src/"
+        }
+    },
+    "extra": {
+        "marko": {
+            "module": true
+        }
+    }
+}
