@@ -88,4 +88,40 @@ class AuthenticationException extends MarkoException
             suggestion: 'Request a new verification email and complete verification promptly.',
         );
     }
+
+    public static function oidcProviderNotConfigured(string $provider): self
+    {
+        return new self(
+            message: sprintf('OIDC provider "%s" is not configured.', $provider),
+            context: sprintf('Missing client ID or secret for provider "%s".', $provider),
+            suggestion: 'Configure the provider credentials in environment variables or use email/password sign-in.',
+        );
+    }
+
+    public static function oidcInvalidState(): self
+    {
+        return new self(
+            message: 'Invalid or expired OIDC state parameter.',
+            context: 'Callback state did not match the session-bound authorization request.',
+            suggestion: 'Restart the sign-in flow and try again.',
+        );
+    }
+
+    public static function oidcInvalidNonce(): self
+    {
+        return new self(
+            message: 'Invalid OIDC nonce claim.',
+            context: 'Identity token nonce did not match the session-bound authorization request.',
+            suggestion: 'Restart the sign-in flow and try again.',
+        );
+    }
+
+    public static function oidcUnsafeAccountLink(): self
+    {
+        return new self(
+            message: 'Automatic OIDC account linking was refused because email verification is incomplete.',
+            context: 'Both the existing local principal and the OIDC provider must report a verified email before auto-linking.',
+            suggestion: 'Sign in with your password and verify your email address first.',
+        );
+    }
 }

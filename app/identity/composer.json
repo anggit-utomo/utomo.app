@@ -9,7 +9,8 @@
         "marko/config": "*",
         "marko/database": "*",
         "marko/mail": "*",
-        "marko/session": "*"
+        "marko/session": "*",
+        "app/audit": "*"
     },
     "require-dev": {
         "marko/testing": "*",
