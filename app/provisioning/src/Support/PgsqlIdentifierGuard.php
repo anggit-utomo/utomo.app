@@ -13,12 +13,21 @@ class PgsqlIdentifierGuard
 {
     private const string IDENTIFIER_PATTERN = '/^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/';
 
+    private const string CLUSTER_IDENTIFIER_PATTERN = '/^[a-z][a-z0-9_]{2,62}$/';
+
     /** @var list<string> */
     private const array BLOCKED_SCHEMAS = [
         'pg_catalog',
         'information_schema',
         'pg_toast',
     ];
+
+    public static function assertClusterIdentifier(string $identifier): void
+    {
+        if (preg_match(self::CLUSTER_IDENTIFIER_PATTERN, $identifier) !== 1) {
+            throw new InvalidArgumentException(sprintf('Invalid cluster PostgreSQL identifier: "%s".', $identifier));
+        }
+    }
 
     public static function assertValidIdentifier(string $identifier): void
     {

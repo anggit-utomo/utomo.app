@@ -8,7 +8,9 @@ use App\Audit\Contract\MembershipCheckerInterface;
 use App\Provisioning\Contract\StudioConnectionManagerInterface;
 use App\Provisioning\Enum\DatabaseResourceStatus;
 use App\Provisioning\Exception\StudioConnectionException;
+use App\Provisioning\Support\PgsqlIdentifierGuard;
 use Closure;
+use InvalidArgumentException;
 use Marko\Database\Connection\TransactionInterface;
 use Marko\Database\Query\QueryBuilderFactoryInterface;
 use PDO;
@@ -16,8 +18,6 @@ use Throwable;
 
 class StudioConnectionManager implements StudioConnectionManagerInterface
 {
-    private const string IDENTIFIER_PATTERN = '/^[a-z][a-z0-9_]{2,62}$/';
-
     /**
      * @param Closure(string $database, string $username, string $password, string $applicationName): PDO $connectionFactory
      */
@@ -113,7 +113,9 @@ class StudioConnectionManager implements StudioConnectionManagerInterface
 
     private function assertValidIdentifier(string $identifier): void
     {
-        if (preg_match(self::IDENTIFIER_PATTERN, $identifier) !== 1) {
+        try {
+            PgsqlIdentifierGuard::assertClusterIdentifier($identifier);
+        } catch (InvalidArgumentException) {
             throw StudioConnectionException::invalidIdentifier($identifier);
         }
     }

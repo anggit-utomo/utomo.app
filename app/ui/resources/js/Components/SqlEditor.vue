@@ -105,5 +105,5 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="container" class="field-surface overflow-hidden rounded-[8px]" />
+  <div ref="container" class="field-surface overflow-hidden rounded-lg" />
 </template>
