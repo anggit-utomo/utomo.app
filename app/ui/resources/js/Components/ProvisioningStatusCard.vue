@@ -32,10 +32,7 @@ import { Spinner } from '@/components/ui/spinner'
 
           <div class="flex min-w-0 flex-col gap-0.5">
             <span class="truncate text-sm text-foreground">
-              <template v-if="job.status === 'pending_delay'">
-                Creating <span class="font-mono">{{ job.logicalName }}</span> in <span class="tabular-nums">{{ job.secondsLeft }}s</span>…
-              </template>
-              <template v-else-if="job.status === 'creating'">
+              <template v-if="job.status === 'pending_delay' || job.status === 'creating'">
                 Creating <span class="font-mono">{{ job.logicalName }}</span>…
               </template>
               <template v-else-if="job.status === 'ready'">
@@ -47,10 +44,7 @@ import { Spinner } from '@/components/ui/spinner'
             </span>
 
             <span class="text-xs text-muted-foreground">
-              <template v-if="job.status === 'pending_delay'">
-                Click Cancel before countdown finishes to abort.
-              </template>
-              <template v-else-if="job.status === 'creating'">
+              <template v-if="job.status === 'pending_delay' || job.status === 'creating'">
                 You can keep using other pages while we finish setup.
               </template>
               <template v-else-if="job.status === 'ready'">

@@ -56,7 +56,7 @@ const submit = (): void => {
         <div class="flex flex-col gap-1">
           <DialogTitle class="text-base text-foreground">Create database</DialogTitle>
           <DialogDescription class="text-sm text-muted-foreground">
-            Give your PostgreSQL 16 database a short name. You'll have 3 seconds to cancel before creation starts.
+            Give your PostgreSQL 16 database a short name.
           </DialogDescription>
         </div>
 
