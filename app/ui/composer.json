@@ -8,6 +8,7 @@
         "app/audit": "*",
         "app/billing": "*",
         "app/identity": "*",
+        "app/lifecycle": "*",
         "app/provisioning": "*",
         "app/studio-data": "*",
         "app/studio-explorer": "*",
