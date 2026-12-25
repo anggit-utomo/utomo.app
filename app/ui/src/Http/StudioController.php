@@ -291,15 +291,15 @@ class StudioController
             return null;
         }
 
-        $principal = $this->auth->resolveSession($token);
-        if ($principal === null) {
+        $principalId = $this->auth->resolveActiveSession($token);
+        if ($principalId === null) {
             return null;
         }
 
         $membership = $this->queryBuilder->create()
             ->table('memberships')
             ->select('tenant_id')
-            ->where('principal_id', '=', $principal['principal_id'])
+            ->where('principal_id', '=', $principalId)
             ->first();
 
         if ($membership === null) {
@@ -320,7 +320,7 @@ class StudioController
         }
 
         return [
-            'principal_id' => $principal['principal_id'],
+            'principal_id' => $principalId,
             'tenant_id' => $tenantId,
             'resource_id' => (string) $resource['id'],
             'logical_name' => (string) $resource['logical_name'],

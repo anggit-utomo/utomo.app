@@ -69,15 +69,15 @@ class LifecycleController
             return Response::json(['error' => 'Unauthenticated.'], 401);
         }
 
-        $principal = $this->auth->resolveSession($token);
-        if ($principal === null) {
+        $principalId = $this->auth->resolveActiveSession($token);
+        if ($principalId === null) {
             return Response::json(['error' => 'Unauthenticated.'], 401);
         }
 
         $membership = $this->queryBuilder->create()
             ->table('memberships')
             ->select('tenant_id')
-            ->where('principal_id', '=', $principal['principal_id'])
+            ->where('principal_id', '=', $principalId)
             ->first();
 
         if ($membership === null) {
@@ -98,7 +98,7 @@ class LifecycleController
         }
 
         try {
-            return Response::json($operation($tenantId, $principal['principal_id']));
+            return Response::json($operation($tenantId, $principalId));
         } catch (MarkoException $exception) {
             return Response::json(['error' => $exception->getMessage()], 422);
         }

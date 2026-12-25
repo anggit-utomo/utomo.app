@@ -172,3 +172,21 @@ it('returns 404 Inertia page for missing database detail and paginates activity 
     expect($denied['props']['pagination']['total'])->toBe(10);
     expect(count($denied['props']['auditEvents']))->toBe(10);
 });
+
+it('resolves Studio and Lifecycle sessions via resolveActiveSession without calling undefined resolveSession', function (): void {
+    [$app, $session] = bootTicket07App();
+
+    $signup = $app->container->get(SignupServiceInterface::class);
+    $created = $signup->signup('studio-sess-' . bin2hex(random_bytes(5)) . '@utomo.app', 'SecurePassphrase123!', 'Studio Sess');
+    $session->set('auth_session_id', $created['session_id']);
+    $session->set('principal_id', $created['principal_id']);
+    $session->set('tenant_id', $created['tenant_id']);
+
+    $studio = $app->container->get(App\Ui\Http\StudioController::class);
+    $studioRes = $studio->index(new Request(server: ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/databases/missing/studio']), 'missing');
+    expect($studioRes->statusCode())->toBe(404);
+
+    $lifecycle = $app->container->get(App\Ui\Http\LifecycleController::class);
+    $lifeRes = $lifecycle->suspend('missing', 1);
+    expect($lifeRes->statusCode())->toBe(404);
+});
