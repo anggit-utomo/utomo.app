@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Download } from 'lucide-vue-next'
 import { computed } from 'vue'
 import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -38,6 +39,45 @@ const fullUri = computed(() => {
   if (!c || !props.credential) return null
   return `postgresql://${c.role}:${props.credential.oneTimePassword}@${c.host}:${c.port}/${c.database}?sslmode=${c.sslMode}`
 })
+
+const downloadEnv = (): void => {
+  const cred = props.credential
+  if (!cred) return
+
+  const lines = [
+    '# utomo.app PostgreSQL credentials (shown once - do NOT commit to git)',
+    `# Credential version: v${cred.version}`,
+  ]
+
+  if (cred.connection && fullUri.value) {
+    lines.push(
+      `DATABASE_URL=${fullUri.value}`,
+      `PGHOST=${cred.connection.host}`,
+      `PGPORT=${cred.connection.port}`,
+      `PGDATABASE=${cred.connection.database}`,
+      `PGUSER=${cred.connection.role}`,
+      `PGPASSWORD=${cred.oneTimePassword}`,
+      `PGSSLMODE=${cred.connection.sslMode}`,
+    )
+  } else {
+    lines.push(`PGPASSWORD=${cred.oneTimePassword}`)
+  }
+
+  const safeName = (cred.logicalName || cred.databaseResourceId)
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'database'
+
+  const blob = new Blob([`${lines.join('\n')}\n`], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `${safeName}.env`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
 </script>
 
 <template>
@@ -118,7 +158,11 @@ const fullUri = computed(() => {
             </template>
           </div>
 
-          <div class="flex justify-end pt-2">
+          <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:items-center sm:justify-between">
+            <Button type="button" variant="outline" @click="downloadEnv">
+              <Download data-icon="inline-start" />
+              <span>Download .env</span>
+            </Button>
             <Button @click="emit('dismiss')">
               I have saved these credentials
             </Button>
