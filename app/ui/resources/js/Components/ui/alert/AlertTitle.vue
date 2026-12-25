@@ -10,7 +10,7 @@ const props = defineProps<{
 <template>
   <div
     data-slot="alert-title"
-    :class="cn('col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight', props.class)"
+    :class="cn('font-medium group-has-[>svg]/alert:col-start-2 [&_a]:link-underline [&_a]:hover:text-current', props.class)"
   >
     <slot />
   </div>

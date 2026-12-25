@@ -146,7 +146,7 @@ Tactile, quiet UI for **utomo.app** (PostgreSQL Platform Core, Database Cloud, a
 
 ## 2. Colors & Semantic Roles
 
-Always use semantic tokens (`bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`)—never raw hex values or `gray-*` / `slate-*` classes. Dark mode swaps CSS variables under `.dark` on `<html>`, so components need **no manual `dark:` overrides**.
+Always use semantic tokens (`bg-background`, `bg-card`, `text-foreground`, `text-muted-foreground`, `border-border`)—never raw hex values or `gray-*` / `slate-*` classes. Dark mode swaps CSS variables under `.dark` on `<html>`, so neutral surfaces need no manual `dark:` overrides; status primitives (`Alert`, `Badge`) and `AlertDialogAction` pair light/dark status colors where needed to match upstream Vega.
 
 | Role | Light | Dark | Usage |
 | --- | --- | --- | --- |
@@ -237,7 +237,7 @@ Single font weight everywhere: **Inter Variable `500` (`font-medium`)**. Monospa
 - **Fields** use `field-surface`: crisp `0.5px` ring at rest, `1px` darker ring on focus/open (no competing `focus-visible:ring-2`), `destructive` edge on invalid.
 - **Inline links** use `link-underline` (subtle offset underline that firms up on hover).
 - **Touch targets** on small controls use `hit-area` (keeps visual size compact with an invisible `44×44px` hit area on coarse pointers).
-- **Component styling parity:** `Card` supports `size="default" | "sm"` via `--card-spacing`; `Badge` and `Alert` include `success` and `info` variants (`Alert` uses `ring-[0.5px]` container borders); `Checkbox` uses `inset-ring-[1.5px]`; `AlertDialogAction` (`variant="destructive"`) uses solid `bg-red-600`; active `TabsTrigger` uses `bg-secondary text-foreground shadow-button`.
+- **Component styling parity:** `Card` supports `size="default" | "sm"` via `--card-spacing`; `Badge` and `Alert` include `success` and `info` variants (`Alert` uses hairline container rings); `Checkbox` uses an inset ring when unchecked; `AlertDialogAction` (`variant="destructive"`) uses solid `bg-red-600` with `shadow-primary`; active `TabsTrigger` uses `bg-secondary text-foreground shadow-button`.
 
 ### Shapes
 - `rounded-sm` (`4px`): menu items, checkboxes
