@@ -64,7 +64,7 @@ const resend = async (): Promise<void> => {
           <CardTitle class="text-xl tracking-[-0.01em]">
             {{ props.verified ? 'Email verified' : 'Verification link invalid' }}
           </CardTitle>
-          <CheckCircle2 v-if="props.verified" class="size-5 shrink-0 text-green-700 dark:text-green-300" />
+          <CheckCircle2 v-if="props.verified" class="size-5 shrink-0 text-success" />
           <AlertTriangle v-else class="size-5 shrink-0 text-destructive" />
         </div>
         <CardDescription class="text-pretty">

@@ -74,10 +74,6 @@ class DashboardController
                 ->where('tenant_id', '=', $tenantId)
                 ->get();
 
-        $auditEvents = $tenantId === null
-            ? []
-            : $this->audit->listForTenant($tenantId, $principalId);
-
         $memberCount = $tenantId === null
             ? 0
             : count(
@@ -95,7 +91,7 @@ class DashboardController
             ->first();
         $emailVerified = ($principal['email_verified_at'] ?? null) !== null;
 
-        $props = $this->viewModels->dashboardProps($allocation, $databases, array_slice($auditEvents, 0, 5));
+        $props = $this->viewModels->dashboardProps($allocation, $databases, []);
         $props['emailVerified'] = $emailVerified;
         $props['admissionPaused'] = $this->isAdmissionPaused();
         $activeDatabases = array_filter($databases, static fn (array $db): bool => ($db['status'] ?? '') !== 'deleted');

@@ -1,24 +1,15 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
-import { CheckCircle2, Circle } from 'lucide-vue-next'
+import { CheckCircle2, Circle } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
-import { formatFullTimestamp, formatRelativeTimestamp, outcomeBadgeMeta } from '@/lib/format'
 import { parseApiError } from '@/lib/http'
 import { formatPlanLabel } from '@/lib/plan'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import CreateDatabaseDialog from '../Components/CreateDatabaseDialog.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
 import AppLayout from '../Layouts/AppLayout.vue'
@@ -38,14 +29,6 @@ interface Founding50Info {
   badge: BadgeMeta
 }
 
-interface AuditItem {
-  id: string
-  action: string
-  target_type: string
-  outcome: string
-  created_at: string
-}
-
 interface SummaryCounts {
   databasesTotal: number
   databasesReady: number
@@ -58,7 +41,6 @@ const props = withDefaults(
     emailVerified?: boolean
     admissionPaused?: boolean
     founding50: Founding50Info | null
-    auditEvents: AuditItem[]
     summary?: SummaryCounts
   }>(),
   {
@@ -76,6 +58,7 @@ const props = withDefaults(
 const createDialogOpen = ref(false)
 const claiming = ref(false)
 const resending = ref(false)
+const resendSent = ref(false)
 
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
 const isFirstTime = computed(() => props.summary.databasesTotal === 0)
@@ -104,7 +87,7 @@ const claimFounding50 = async (): Promise<void> => {
 }
 
 const resendVerification = async (): Promise<void> => {
-  if (resending.value) return
+  if (resending.value || resendSent.value) return
   resending.value = true
   try {
     const res = await fetch('/email/verification/resend', {
@@ -117,6 +100,7 @@ const resendVerification = async (): Promise<void> => {
       return
     }
     const data = (await res.json()) as { message?: string }
+    resendSent.value = true
     toast.success(data.message ?? 'Verification email sent.')
   } catch {
     toast.error('Network error while sending verification email.')
@@ -131,7 +115,7 @@ const resendVerification = async (): Promise<void> => {
     <div class="flex flex-col gap-6">
       <Alert v-if="props.admissionPaused" variant="destructive">
         <AlertDescription>
-          New database creation is temporarily paused while we protect node capacity. Existing databases keep running.
+          New database creation is temporarily paused. Existing databases keep running.
         </AlertDescription>
       </Alert>
 
@@ -140,10 +124,12 @@ const resendVerification = async (): Promise<void> => {
         <div class="flex flex-col gap-1">
           <h1 class="text-2xl tracking-[-0.01em] text-foreground">Dashboard</h1>
           <p class="text-sm text-muted-foreground">
-            {{ isFirstTime ? 'Get your first PostgreSQL 16 database running in three quick steps.' : 'Your workspace overview and recent activity.' }}
+            {{ isFirstTime ? 'Get your first PostgreSQL 16 database running in three quick steps.' : 'Your workspace overview.' }}
           </p>
         </div>
-        <Button @click="createDialogOpen = true">Create database</Button>
+        <Button v-if="!isFirstTime" :disabled="props.admissionPaused" @click="createDialogOpen = true">
+          Create database
+        </Button>
       </div>
 
       <!-- First-Time Guided Checklist -->
@@ -152,11 +138,11 @@ const resendVerification = async (): Promise<void> => {
           <CardTitle class="text-base">Getting started</CardTitle>
           <CardDescription>Complete these steps to launch and connect your first database.</CardDescription>
         </CardHeader>
-        <CardContent class="flex flex-col divide-y divide-border">
+        <CardContent class="flex flex-col divide-y-[0.5px] divide-border">
           <!-- Step 1: Verify email -->
           <div class="flex flex-wrap items-center justify-between gap-3 py-4 first:pt-0">
             <div class="flex items-start gap-3">
-              <CheckCircle2 v-if="props.emailVerified" class="mt-0.5 size-4 shrink-0 text-emerald-700" />
+              <CheckCircle2 v-if="props.emailVerified" class="mt-0.5 size-4 shrink-0 text-success" />
               <Circle v-else class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <div class="flex flex-col gap-0.5">
                 <span class="text-sm text-foreground">1. Verify your email</span>
@@ -169,18 +155,18 @@ const resendVerification = async (): Promise<void> => {
               v-if="!props.emailVerified"
               variant="outline"
               size="sm"
-              :disabled="resending"
+              :disabled="resending || resendSent"
               @click="resendVerification"
             >
               <Spinner v-if="resending" data-icon="inline-start" />
-              <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
+              <span>{{ resending ? 'Sending…' : resendSent ? 'Email sent' : 'Resend email' }}</span>
             </Button>
           </div>
 
           <!-- Step 2: Claim Founding 20 -->
           <div class="flex flex-wrap items-center justify-between gap-3 py-4">
             <div class="flex items-start gap-3">
-              <CheckCircle2 v-if="props.founding50" class="mt-0.5 size-4 shrink-0 text-emerald-700" />
+              <CheckCircle2 v-if="props.founding50" class="mt-0.5 size-4 shrink-0 text-success" />
               <Circle v-else class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
               <div class="flex flex-col gap-0.5">
                 <span class="text-sm text-foreground">
@@ -188,7 +174,13 @@ const resendVerification = async (): Promise<void> => {
                   <span v-if="props.founding50" class="ml-1 tabular-nums text-muted-foreground">(#{{ props.founding50.slot_number }})</span>
                 </span>
                 <span class="text-xs text-muted-foreground">
-                  {{ props.founding50 ? '6 free Pro months unlocked once your first database is ready. No auto-charge.' : 'Optional 6 free Pro months starting on your first ready database. No auto-charge.' }}
+                  {{
+                    props.founding50
+                      ? '6 free Pro months unlocked once your first database is ready. No auto-charge.'
+                      : props.emailVerified
+                        ? 'Optional 6 free Pro months starting on your first ready database. No auto-charge.'
+                        : 'Verify your email first to unlock 6 free Pro months. No auto-charge.'
+                  }}
                 </span>
               </div>
             </div>
@@ -211,24 +203,36 @@ const resendVerification = async (): Promise<void> => {
               <div class="flex flex-col gap-0.5">
                 <span class="text-sm text-foreground">3. Create your first PostgreSQL database</span>
                 <span class="text-xs text-muted-foreground">
-                  Ready in seconds with a one-time password and copy-ready connection snippets.
+                  Ready in seconds with a one-time password and ready-to-use connection string.
                 </span>
               </div>
             </div>
-            <Button size="sm" @click="createDialogOpen = true">Create database</Button>
+            <Button size="sm" :disabled="props.admissionPaused" @click="createDialogOpen = true">
+              Create database
+            </Button>
           </div>
         </CardContent>
       </Card>
 
-      <!-- Returning User Founding 20 Card -->
+      <!-- Returning User Status & Founding 20 -->
       <template v-else>
-        <Alert v-if="!props.emailVerified" class="flex flex-wrap items-center justify-between gap-3">
+        <Alert v-if="!props.emailVerified" variant="warning" class="flex flex-wrap items-center justify-between gap-3">
           <AlertDescription class="flex-1">
             Email unverified. Verify your email address via the link sent to your inbox to unlock Founding 20.
           </AlertDescription>
-          <Button variant="outline" size="sm" class="shrink-0" :disabled="resending" @click="resendVerification">
+          <Button variant="outline" size="sm" class="shrink-0" :disabled="resending || resendSent" @click="resendVerification">
             <Spinner v-if="resending" data-icon="inline-start" />
-            <span>{{ resending ? 'Sending…' : 'Resend email' }}</span>
+            <span>{{ resending ? 'Sending…' : resendSent ? 'Email sent' : 'Resend email' }}</span>
+          </Button>
+        </Alert>
+
+        <Alert v-else-if="!props.founding50" variant="info" class="flex flex-wrap items-center justify-between gap-3">
+          <AlertDescription class="flex-1">
+            Claim your Founding 20 slot to unlock 6 free Pro months with no auto-charge.
+          </AlertDescription>
+          <Button variant="outline" size="sm" class="shrink-0" :disabled="claiming" @click="claimFounding50">
+            <Spinner v-if="claiming" data-icon="inline-start" />
+            <span>{{ claiming ? 'Claiming…' : 'Claim slot' }}</span>
           </Button>
         </Alert>
 
@@ -240,7 +244,7 @@ const resendVerification = async (): Promise<void> => {
                 <StatusBadge :badge="props.founding50.badge" />
               </div>
               <CardDescription>
-                6 free Pro months start on your first ready database. No automatic paid conversion.
+                6 free Pro months start on your first ready database. No auto-charge.
               </CardDescription>
             </div>
           </CardHeader>
@@ -254,9 +258,9 @@ const resendVerification = async (): Promise<void> => {
             <CardDescription>Databases</CardDescription>
             <CardTitle class="text-2xl tabular-nums">{{ props.summary.databasesTotal }}</CardTitle>
           </CardHeader>
-          <CardContent class="flex items-center justify-between text-xs text-muted-foreground">
+          <CardContent class="flex-row items-center justify-between text-xs text-muted-foreground">
             <span class="tabular-nums">{{ props.summary.databasesReady }} ready</span>
-            <Link href="/databases" class="text-foreground underline underline-offset-4">View all</Link>
+            <Link href="/databases" class="text-foreground link-underline">View all</Link>
           </CardContent>
         </Card>
 
@@ -266,7 +270,7 @@ const resendVerification = async (): Promise<void> => {
             <CardTitle class="text-2xl tabular-nums">{{ props.summary.databasesActivated }}</CardTitle>
           </CardHeader>
           <CardContent class="text-xs text-muted-foreground">
-            External app connections observed.
+            Databases with an active app connection.
           </CardContent>
         </Card>
 
@@ -275,54 +279,12 @@ const resendVerification = async (): Promise<void> => {
             <CardDescription>Members</CardDescription>
             <CardTitle class="text-2xl tabular-nums">{{ props.summary.membersTotal }}</CardTitle>
           </CardHeader>
-          <CardContent class="flex items-center justify-between text-xs text-muted-foreground">
+          <CardContent class="flex-row items-center justify-between text-xs text-muted-foreground">
             <span>Workspace collaborators</span>
-            <Link href="/members" class="text-foreground underline underline-offset-4">Manage</Link>
+            <Link href="/members" class="text-foreground link-underline">Manage</Link>
           </CardContent>
         </Card>
       </div>
-
-      <!-- Recent Activity (no nested Card) -->
-      <section class="flex flex-col gap-3">
-        <div class="flex items-center justify-between gap-4">
-          <div class="flex flex-col gap-1">
-            <h2 class="text-base text-foreground">Recent activity</h2>
-            <p class="text-sm text-muted-foreground">
-              Latest 5 workspace events. Passwords, SQL, and row data are never stored.
-            </p>
-          </div>
-          <Link href="/activity" class="shrink-0 text-sm text-foreground underline underline-offset-4">
-            View all activity
-          </Link>
-        </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Action</TableHead>
-              <TableHead>Target</TableHead>
-              <TableHead>Outcome</TableHead>
-              <TableHead>When</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow v-for="event in props.auditEvents" :key="event.id">
-              <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
-              <TableCell class="text-muted-foreground">{{ event.target_type }}</TableCell>
-              <TableCell>
-                <StatusBadge :badge="outcomeBadgeMeta(event.outcome)" />
-              </TableCell>
-              <TableCell class="tabular-nums text-muted-foreground" :title="formatFullTimestamp(event.created_at)">
-                {{ formatRelativeTimestamp(event.created_at) }}
-              </TableCell>
-            </TableRow>
-            <TableRow v-if="props.auditEvents.length === 0">
-              <TableCell colspan="4" class="py-6 text-center text-muted-foreground">
-                No activity recorded yet.
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </section>
     </div>
 
     <CreateDatabaseDialog

@@ -27,7 +27,7 @@ import { Spinner } from '@/components/ui/spinner'
       <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-start gap-2.5">
           <Spinner v-if="job.status === 'pending_delay' || job.status === 'creating'" class="mt-0.5 shrink-0" />
-          <CheckCircle2 v-else-if="job.status === 'ready'" class="mt-0.5 size-4 shrink-0 text-green-700 dark:text-green-300" />
+          <CheckCircle2 v-else-if="job.status === 'ready'" class="mt-0.5 size-4 shrink-0 text-success" />
           <AlertTriangle v-else class="mt-0.5 size-4 shrink-0 text-destructive" />
 
           <div class="flex min-w-0 flex-col gap-0.5">
