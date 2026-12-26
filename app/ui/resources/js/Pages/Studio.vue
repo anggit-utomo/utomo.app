@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { RefreshCw } from '@lucide/vue'
 import { csrfHeaders } from '@/lib/csrf'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -16,6 +17,8 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { Kbd, KbdGroup } from '@/components/ui/kbd'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -25,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Spinner } from '@/components/ui/spinner'
 import {
   Table,
@@ -34,7 +38,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatPlanLabel } from '@/lib/plan'
 import SqlEditor from '../Components/SqlEditor.vue'
 import AppLayout from '../Layouts/AppLayout.vue'
@@ -93,13 +97,6 @@ const props = defineProps<{
 }>()
 
 type TabKey = 'explorer' | 'schema' | 'data' | 'sql' | 'insights'
-const studioTabs: Array<{ key: TabKey; label: string }> = [
-  { key: 'explorer', label: 'Explorer' },
-  { key: 'schema', label: 'Schema' },
-  { key: 'data', label: 'Data' },
-  { key: 'sql', label: 'SQL' },
-  { key: 'insights', label: 'Insights' },
-]
 const activeTab = ref<TabKey>('explorer')
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
@@ -169,17 +166,32 @@ const loadSchemas = async (): Promise<void> => {
   await loadObjects()
 }
 
+const objectsLoading = ref(false)
+
 const loadObjects = async (): Promise<void> => {
   error.value = null
-  const res = await fetch(`${baseUrl}/explorer/objects?schema=${encodeURIComponent(selectedSchema.value)}`, {
-    headers: { Accept: 'application/json' },
-  })
-  const data = (await res.json()) as { objects?: Array<{ name: string; type: string }>; error?: string }
-  if (!res.ok) {
-    error.value = data.error ?? 'Unable to load objects.'
-    return
+  objectsLoading.value = true
+  try {
+    const res = await fetch(`${baseUrl}/explorer/objects?schema=${encodeURIComponent(selectedSchema.value)}`, {
+      headers: { Accept: 'application/json' },
+    })
+    const data = (await res.json()) as { objects?: Array<{ name: string; type: string }>; error?: string }
+    if (!res.ok) {
+      error.value = data.error ?? 'Unable to load objects.'
+      return
+    }
+    objects.value = data.objects ?? []
+  } finally {
+    objectsLoading.value = false
   }
-  objects.value = data.objects ?? []
+}
+
+const onSelectTableFromDropdown = async (value: unknown): Promise<void> => {
+  if (typeof value !== 'string') return
+  await selectObject(value)
+  if (activeTab.value === 'data') {
+    await loadDataRows()
+  }
 }
 
 const selectSchema = async (value: unknown): Promise<void> => {
@@ -338,7 +350,7 @@ const onTabChange = async (value: string | number): Promise<void> => {
 
 const formatMetric = (metric: MetricPayload): string => {
   if (metric.state !== 'value' || metric.value === null) {
-    return metric.reason ? `${metric.state} (${metric.reason})` : metric.state
+    return 'Unavailable'
   }
   return metric.unit ? `${metric.value} ${metric.unit}` : String(metric.value)
 }
@@ -358,62 +370,60 @@ onMounted(() => {
       badge: database.badge,
     }"
   >
-    <template #context-bar>
-      <div
-        role="tablist"
-        aria-label="Database Studio modes"
-        class="inline-flex h-8 w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground"
-      >
-        <button
-          v-for="tab in studioTabs"
-          :key="tab.key"
-          type="button"
-          role="tab"
-          :aria-selected="activeTab === tab.key"
-          class="inline-flex h-full items-center justify-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          :class="
-            activeTab === tab.key
-              ? 'bg-secondary text-foreground shadow-button'
-              : 'text-muted-foreground hover:text-foreground'
-          "
-          @click="onTabChange(tab.key)"
-        >
-          {{ tab.label }}
-        </button>
+    <Tabs :model-value="activeTab" class="flex flex-col gap-6" @update:model-value="onTabChange">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <TabsList aria-label="Database Studio modes">
+          <TabsTrigger value="explorer">Explorer</TabsTrigger>
+          <TabsTrigger value="schema">Schema</TabsTrigger>
+          <TabsTrigger value="data">Data</TabsTrigger>
+          <TabsTrigger value="sql">SQL</TabsTrigger>
+          <TabsTrigger value="insights">Insights</TabsTrigger>
+        </TabsList>
+
+        <p class="text-xs tabular-nums text-muted-foreground">
+          {{ sqlMode === 'read_only' ? 'Read-only' : 'Read-write' }} · Timeout {{ (limits.statement_timeout_ms / 1000).toFixed(0) }}s · Max {{ limits.max_rows }} rows
+        </p>
       </div>
 
-      <p class="hidden text-xs tabular-nums text-muted-foreground lg:block">
-        {{ sqlMode === 'read_only' ? 'Read-only' : 'Read-write' }} · Timeout {{ (limits.statement_timeout_ms / 1000).toFixed(0) }}s · Max {{ limits.max_rows }} rows
-      </p>
-    </template>
-
-    <Tabs :model-value="activeTab" class="flex flex-col gap-6" @update:model-value="onTabChange">
       <Alert v-if="error" variant="destructive">
         <AlertDescription>{{ error }}</AlertDescription>
       </Alert>
 
-      <Alert v-if="notice">
+      <Alert v-if="notice" variant="success">
         <AlertDescription>{{ notice }}</AlertDescription>
       </Alert>
 
       <!-- H01: Explorer -->
-      <TabsContent value="explorer" class="grid gap-4 lg:grid-cols-[280px_1fr]">
-        <Card>
+      <TabsContent value="explorer" class="grid items-start gap-6 lg:grid-cols-[260px_1fr]">
+        <Card size="sm">
           <CardHeader class="flex flex-row items-center justify-between gap-2">
-            <CardTitle class="text-base">Objects</CardTitle>
-            <Select :model-value="selectedSchema" @update:model-value="selectSchema">
-              <SelectTrigger class="w-[130px]" aria-label="Schema">
-                <SelectValue placeholder="Schema" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem v-for="s in schemas" :key="s" :value="s">{{ s }}</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+            <CardTitle>Objects</CardTitle>
+            <div class="flex items-center gap-1">
+              <Select :model-value="selectedSchema" @update:model-value="selectSchema">
+                <SelectTrigger size="sm" class="w-[106px]" aria-label="Schema">
+                  <SelectValue placeholder="Schema" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem v-for="s in schemas" :key="s" :value="s">{{ s }}</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Refresh objects"
+                title="Refresh objects"
+                :disabled="objectsLoading"
+                @click="loadObjects"
+              >
+                <RefreshCw :class="{ 'animate-spin': objectsLoading }" />
+              </Button>
+            </div>
           </CardHeader>
           <CardContent class="flex flex-col gap-1">
-            <p v-if="objects.length === 0" class="text-sm text-muted-foreground">
+            <p v-if="objects.length === 0" class="text-xs text-muted-foreground">
               No tables or views in this schema yet.
             </p>
             <Button
@@ -430,70 +440,88 @@ onMounted(() => {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader v-if="tableDetails" class="flex flex-row flex-wrap items-center justify-between gap-4">
-            <CardTitle class="font-mono text-base">{{ selectedSchema }}.{{ selectedTable }}</CardTitle>
-            <div class="flex items-center gap-2">
-              <Button variant="outline" size="sm" @click="onTabChange('data')">Browse rows</Button>
-              <Button variant="outline" size="sm" @click="onTabChange('schema')">Manage schema</Button>
-            </div>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-6">
-            <p v-if="!tableDetails" class="text-sm text-muted-foreground">
-              Select a table or view to inspect its columns, indexes, and constraints.
-            </p>
-            <template v-else>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Column</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Nullable</TableHead>
-                    <TableHead>Default</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow v-for="col in tableDetails.columns" :key="col.name">
-                    <TableCell class="font-mono text-xs">
-                      <span class="flex items-center gap-2">
-                        {{ col.name }}
-                        <Badge v-if="col.is_primary_key" variant="secondary">PK</Badge>
-                      </span>
-                    </TableCell>
-                    <TableCell class="font-mono text-xs text-muted-foreground">{{ col.data_type }}</TableCell>
-                    <TableCell>{{ col.nullable ? 'Yes' : 'No' }}</TableCell>
-                    <TableCell class="font-mono text-xs text-muted-foreground">{{ col.default ?? '—' }}</TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+        <div class="flex min-w-0 flex-col gap-6">
+          <Empty v-if="objects.length === 0" class="rounded-lg bg-card shadow-card">
+            <EmptyHeader>
+              <EmptyTitle>No tables yet</EmptyTitle>
+              <EmptyDescription>
+                Create your first table in the SQL editor or run migrations from your app.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button variant="outline" size="sm" @click="onTabChange('sql')">
+                Open SQL editor
+              </Button>
+            </EmptyContent>
+          </Empty>
 
-              <div class="grid gap-4 md:grid-cols-2">
-                <div class="flex flex-col gap-2">
-                  <p class="text-xs text-muted-foreground">Indexes ({{ tableDetails.indexes.length }})</p>
-                  <div v-if="tableDetails.indexes.length > 0" class="flex flex-col gap-1.5">
-                    <div v-for="idx in tableDetails.indexes" :key="idx.name" class="rounded-md bg-muted px-3 py-2 text-xs">
-                      <span class="font-mono">{{ idx.name }}</span>
-                      <span class="ml-2 text-muted-foreground">
-                        {{ idx.is_primary ? 'primary' : idx.is_unique ? 'unique' : 'index' }} ({{ idx.columns.join(', ') }})
-                      </span>
-                    </div>
-                  </div>
-                  <p v-else class="text-xs text-muted-foreground">No indexes.</p>
-                </div>
-                <div class="flex flex-col gap-2">
-                  <p class="text-xs text-muted-foreground">Constraints ({{ tableDetails.constraints.length }})</p>
-                  <div v-if="tableDetails.constraints.length > 0" class="flex flex-col gap-1.5">
-                    <div v-for="con in tableDetails.constraints" :key="con.name" class="rounded-md bg-muted px-3 py-2 text-xs">
-                      <div class="font-mono">{{ con.name }}</div>
-                      <div class="text-muted-foreground">{{ con.type }} · {{ con.definition }}</div>
-                    </div>
-                  </div>
-                  <p v-else class="text-xs text-muted-foreground">No constraints.</p>
-                </div>
+          <Card v-else-if="!tableDetails" size="sm">
+            <CardContent>
+              <p class="text-sm text-muted-foreground">
+                Select a table or view from Objects to inspect its columns, indexes, and constraints.
+              </p>
+            </CardContent>
+          </Card>
+
+          <template v-else>
+            <div class="flex flex-wrap items-center justify-between gap-4">
+              <h2 class="font-mono text-base text-foreground">{{ selectedSchema }}.{{ selectedTable }}</h2>
+              <div class="flex items-center gap-2">
+                <Button variant="outline" size="sm" @click="onTabChange('data')">Browse rows</Button>
+                <Button variant="outline" size="sm" @click="onTabChange('schema')">Manage schema</Button>
               </div>
-            </template>
-          </CardContent>
-        </Card>
+            </div>
+
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Column</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Nullable</TableHead>
+                  <TableHead>Default</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow v-for="col in tableDetails.columns" :key="col.name">
+                  <TableCell class="font-mono text-xs">
+                    <span class="flex items-center gap-2">
+                      {{ col.name }}
+                      <Badge v-if="col.is_primary_key" variant="secondary">PK</Badge>
+                    </span>
+                  </TableCell>
+                  <TableCell class="font-mono text-xs text-muted-foreground">{{ col.data_type }}</TableCell>
+                  <TableCell>{{ col.nullable ? 'Yes' : 'No' }}</TableCell>
+                  <TableCell class="font-mono text-xs text-muted-foreground">{{ col.default ?? '—' }}</TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+
+            <div class="grid gap-4 md:grid-cols-2">
+              <div class="flex flex-col gap-2">
+                <p class="text-xs text-muted-foreground">Indexes ({{ tableDetails.indexes.length }})</p>
+                <div v-if="tableDetails.indexes.length > 0" class="flex flex-col gap-1.5">
+                  <div v-for="idx in tableDetails.indexes" :key="idx.name" class="rounded-md bg-muted px-3 py-2 text-xs">
+                    <span class="font-mono text-foreground">{{ idx.name }}</span>
+                    <span class="ml-2 text-muted-foreground">
+                      {{ idx.is_primary ? 'primary' : idx.is_unique ? 'unique' : 'index' }} ({{ idx.columns.join(', ') }})
+                    </span>
+                  </div>
+                </div>
+                <p v-else class="text-xs text-muted-foreground">No indexes.</p>
+              </div>
+              <div class="flex flex-col gap-2">
+                <p class="text-xs text-muted-foreground">Constraints ({{ tableDetails.constraints.length }})</p>
+                <div v-if="tableDetails.constraints.length > 0" class="flex flex-col gap-1.5">
+                  <div v-for="con in tableDetails.constraints" :key="con.name" class="rounded-md bg-muted px-3 py-2 text-xs">
+                    <div class="font-mono text-foreground">{{ con.name }}</div>
+                    <div class="text-muted-foreground">{{ con.type }} · {{ con.definition }}</div>
+                  </div>
+                </div>
+                <p v-else class="text-xs text-muted-foreground">No constraints.</p>
+              </div>
+            </div>
+          </template>
+        </div>
       </TabsContent>
 
       <!-- H02: Schema -->
@@ -501,16 +529,30 @@ onMounted(() => {
         <Card>
           <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
             <div class="flex flex-col gap-1">
-              <CardTitle class="text-base">Schema changes</CardTitle>
+              <CardTitle>Schema changes</CardTitle>
               <CardDescription>Changes default to RESTRICT. Preview dependencies before removing any table.</CardDescription>
             </div>
-            <Button v-if="selectedTable" variant="outline" @click="previewDrop(selectedTable)">
-              Preview drop {{ selectedTable }}
-            </Button>
+            <div class="flex flex-wrap items-center gap-2">
+              <Select :model-value="selectedTable ?? undefined" @update:model-value="onSelectTableFromDropdown">
+                <SelectTrigger class="w-[180px]" aria-label="Select table">
+                  <SelectValue placeholder="Choose table…" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem v-for="obj in objects" :key="obj.name" :value="obj.name">
+                      {{ obj.name }}
+                    </SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <Button v-if="selectedTable" variant="destructive" size="sm" @click="previewDrop(selectedTable)">
+                Preview drop
+              </Button>
+            </div>
           </CardHeader>
-          <CardContent>
-            <p v-if="!selectedTable" class="text-sm text-muted-foreground">
-              Select a table in Explorer first to preview structural impact.
+          <CardContent v-if="!selectedTable">
+            <p class="text-sm text-muted-foreground">
+              Choose a table above to preview structural impact before dropping it.
             </p>
           </CardContent>
         </Card>
@@ -522,16 +564,34 @@ onMounted(() => {
                 Drop table <span class="font-mono">{{ dropPreview.schema }}.{{ dropPreview.table }}</span>
               </AlertDialogTitle>
               <AlertDialogDescription>
-                This removes the table from generation {{ database.generation }}.
+                This permanently removes the table from this database.
                 Referencing foreign keys: {{ dropPreview.referencing_foreign_keys.length }}.
                 Referencing views: {{ dropPreview.referencing_views.length }}.
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <div v-if="dropPreview.has_dependencies" class="flex items-center gap-2">
-              <Checkbox id="confirm-cascade" v-model="confirmCascade" />
-              <Label for="confirm-cascade" class="text-sm">
-                I understand cascading drop will remove dependent objects.
-              </Label>
+            <div v-if="dropPreview.has_dependencies" class="flex flex-col gap-3">
+              <div class="flex flex-col gap-1.5 rounded-md bg-muted px-3 py-2 text-xs">
+                <p
+                  v-for="fk in dropPreview.referencing_foreign_keys"
+                  :key="`${fk.schema}.${fk.table}.${fk.constraint_name}`"
+                  class="font-mono text-foreground"
+                >
+                  FK · {{ fk.schema }}.{{ fk.table }} ({{ fk.constraint_name }})
+                </p>
+                <p
+                  v-for="view in dropPreview.referencing_views"
+                  :key="`${view.schema}.${view.view}`"
+                  class="font-mono text-foreground"
+                >
+                  View · {{ view.schema }}.{{ view.view }}
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <Checkbox id="confirm-cascade" v-model="confirmCascade" />
+                <Label for="confirm-cascade" class="text-sm">
+                  I understand cascading drop will remove dependent objects.
+                </Label>
+              </div>
             </div>
             <AlertDialogFooter>
               <AlertDialogCancel @click="dropDialogOpen = false">Cancel</AlertDialogCancel>
@@ -556,53 +616,79 @@ onMounted(() => {
       </TabsContent>
 
       <!-- H03: Data -->
-      <TabsContent value="data">
-        <Card>
-          <CardHeader v-if="selectedTable && dataRows" class="flex flex-row items-center justify-between gap-4">
-            <CardTitle class="font-mono text-base">{{ selectedSchema }}.{{ selectedTable }}</CardTitle>
-            <span class="text-xs tabular-nums text-muted-foreground">
-              {{ dataRows.rows.length }} row(s){{ dataRows.truncated ? ' (truncated)' : '' }}
+      <TabsContent value="data" class="flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-3">
+            <Select :model-value="selectedTable ?? undefined" @update:model-value="onSelectTableFromDropdown">
+              <SelectTrigger class="w-[200px]" aria-label="Select table to browse">
+                <SelectValue placeholder="Choose table…" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem v-for="obj in objects" :key="obj.name" :value="obj.name">
+                    {{ selectedSchema }}.{{ obj.name }}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+            <span v-if="selectedTable && dataRows" class="text-xs tabular-nums text-muted-foreground">
+              {{ dataRows.rows.length }} row(s){{ dataRows.truncated ? ` · Showing first ${limits.max_rows} rows` : '' }}
             </span>
-          </CardHeader>
-          <CardContent class="flex flex-col gap-4">
-            <p v-if="!selectedTable" class="text-sm text-muted-foreground">
-              Select a table in Explorer first to browse its rows.
+          </div>
+
+          <Button
+            v-if="selectedTable"
+            type="button"
+            variant="outline"
+            size="sm"
+            @click="loadDataRows"
+          >
+            <RefreshCw data-icon="inline-start" />
+            <span>Refresh</span>
+          </Button>
+        </div>
+
+        <Card v-if="!selectedTable" size="sm">
+          <CardContent>
+            <p class="text-sm text-muted-foreground">
+              Choose a table above to browse its rows.
             </p>
-            <template v-else-if="dataRows">
-              <Alert v-if="dataRows.read_only" variant="warning">
-                <AlertDescription>Read-only: no verified unique row key on this table.</AlertDescription>
-              </Alert>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead v-for="col in dataRows.columns" :key="col" class="font-mono">{{ col }}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow v-for="(row, idx) in dataRows.rows" :key="idx">
-                    <TableCell v-for="col in dataRows.columns" :key="col" class="font-mono text-xs">
-                      <span v-if="row[col] === null" class="text-muted-foreground">NULL</span>
-                      <span v-else>{{ String(row[col]) }}</span>
-                    </TableCell>
-                  </TableRow>
-                  <TableRow v-if="dataRows.rows.length === 0">
-                    <TableCell :colspan="Math.max(1, dataRows.columns.length)" class="text-muted-foreground">
-                      No rows returned.
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
-            </template>
           </CardContent>
         </Card>
+
+        <template v-else-if="dataRows">
+          <Alert v-if="dataRows.read_only" variant="warning">
+            <AlertDescription>Read-only: no verified unique row key on this table.</AlertDescription>
+          </Alert>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead v-for="col in dataRows.columns" :key="col" class="font-mono">{{ col }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="(row, idx) in dataRows.rows" :key="idx">
+                <TableCell v-for="col in dataRows.columns" :key="col" class="font-mono text-xs">
+                  <span v-if="row[col] === null" class="italic text-muted-foreground">NULL</span>
+                  <span v-else>{{ String(row[col]) }}</span>
+                </TableCell>
+              </TableRow>
+              <TableRow v-if="dataRows.rows.length === 0">
+                <TableCell :colspan="Math.max(1, dataRows.columns.length)" class="py-6 text-center text-muted-foreground">
+                  No rows in this table yet.
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </template>
       </TabsContent>
 
       <!-- H04: SQL (CodeMirror 6) -->
-      <TabsContent value="sql">
+      <TabsContent value="sql" class="flex flex-col gap-6">
         <Card>
           <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-4">
             <div class="flex items-center gap-2">
-              <CardTitle class="text-base">SQL workspace</CardTitle>
+              <CardTitle>SQL workspace</CardTitle>
               <Badge :variant="sqlMode === 'read_only' ? 'secondary' : 'warning'">
                 {{ sqlMode === 'read_only' ? 'Read-only' : 'Read-write' }}
               </Badge>
@@ -625,44 +711,62 @@ onMounted(() => {
               </Button>
             </div>
           </CardHeader>
-          <CardContent class="flex flex-col gap-4">
+          <CardContent class="flex flex-col gap-3">
             <Alert v-if="sqlMode === 'read_write'" variant="warning">
               <AlertDescription>
-                Read-write mode active. Mutations execute directly on generation {{ database.generation }}.
+                Read-write mode active. Changes apply directly to this database.
               </AlertDescription>
             </Alert>
 
             <SqlEditor v-model="sqlText" @run="runSql" />
 
-            <div v-if="sqlResult" class="flex flex-col gap-2">
-              <p class="text-xs tabular-nums text-muted-foreground">
-                {{ sqlResult.row_count }} row(s) · {{ sqlResult.duration_ms }}ms{{ sqlResult.truncated ? ' · truncated' : '' }} · sha256 {{ sqlResult.statement_sha256.slice(0, 12) }}
-              </p>
-              <Table v-if="sqlResult.columns.length > 0">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead v-for="col in sqlResult.columns" :key="col" class="font-mono">{{ col }}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  <TableRow v-for="(row, idx) in sqlResult.rows" :key="idx">
-                    <TableCell v-for="col in sqlResult.columns" :key="col" class="font-mono text-xs">
-                      <span v-if="row[col] === null" class="text-muted-foreground">NULL</span>
-                      <span v-else>{{ String(row[col]) }}</span>
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-              </Table>
+            <div class="flex items-center justify-end gap-1.5 text-xs text-muted-foreground">
+              <span>Press</span>
+              <KbdGroup>
+                <Kbd>⌘/Ctrl</Kbd>
+                <span>+</span>
+                <Kbd>Enter</Kbd>
+              </KbdGroup>
+              <span>to run query</span>
             </div>
           </CardContent>
         </Card>
+
+        <section v-if="sqlResult" class="flex flex-col gap-3">
+          <p
+            class="text-xs tabular-nums"
+            :class="sqlResult.columns.length === 0 ? 'text-success' : 'text-muted-foreground'"
+          >
+            <template v-if="sqlResult.columns.length === 0">
+              Query executed successfully in {{ sqlResult.duration_ms }}ms.
+            </template>
+            <template v-else>
+              {{ sqlResult.row_count }} row(s) · {{ sqlResult.duration_ms }}ms{{ sqlResult.truncated ? ` · Showing first ${limits.max_rows} rows` : '' }}
+            </template>
+          </p>
+          <Table v-if="sqlResult.columns.length > 0">
+            <TableHeader>
+              <TableRow>
+                <TableHead v-for="col in sqlResult.columns" :key="col" class="font-mono">{{ col }}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="(row, idx) in sqlResult.rows" :key="idx">
+                <TableCell v-for="col in sqlResult.columns" :key="col" class="font-mono text-xs">
+                  <span v-if="row[col] === null" class="italic text-muted-foreground">NULL</span>
+                  <span v-else>{{ String(row[col]) }}</span>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </section>
 
         <AlertDialog :open="writeModeDialogOpen" @update:open="writeModeDialogOpen = $event">
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Enable read-write mode</AlertDialogTitle>
               <AlertDialogDescription>
-                Statements will run without SET TRANSACTION READ ONLY and can mutate or drop objects in generation {{ database.generation }}.
+                Statements can modify or delete data and tables in this database.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -675,6 +779,20 @@ onMounted(() => {
 
       <!-- H05: Insights -->
       <TabsContent value="insights" class="flex flex-col gap-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <h2 class="text-base text-foreground">Insights</h2>
+            <p class="text-xs text-muted-foreground">
+              Current runtime metrics for this database.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" :disabled="insightsLoading" @click="loadInsights">
+            <Spinner v-if="insightsLoading" data-icon="inline-start" />
+            <RefreshCw v-else data-icon="inline-start" />
+            <span>{{ insightsLoading ? 'Refreshing…' : 'Refresh' }}</span>
+          </Button>
+        </div>
+
         <Alert v-if="insightsError" variant="destructive" class="flex flex-wrap items-center justify-between gap-3">
           <AlertDescription class="flex-1">{{ insightsError }}</AlertDescription>
           <Button variant="outline" size="sm" class="shrink-0" :disabled="insightsLoading" @click="loadInsights">
@@ -687,43 +805,55 @@ onMounted(() => {
           <Card>
             <CardHeader>
               <CardDescription>Database size</CardDescription>
-              <CardTitle class="text-xl tabular-nums">
-                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.database_size_bytes) : 'Unavailable' }}
+              <Skeleton v-if="insightsLoading" class="h-7 w-24" />
+              <CardTitle v-else class="text-xl tabular-nums">
+                {{ insights ? formatMetric(insights.database_size_bytes) : 'Unavailable' }}
               </CardTitle>
-              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
+              <p v-if="!insightsLoading && (!insights || formatMetric(insights.database_size_bytes) === 'Unavailable')" class="text-xs text-muted-foreground">
+                Unable to observe right now
+              </p>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
               <CardDescription>Active connections</CardDescription>
-              <CardTitle class="text-xl tabular-nums">
-                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.active_connections) : 'Unavailable' }}
+              <Skeleton v-if="insightsLoading" class="h-7 w-16" />
+              <CardTitle v-else class="text-xl tabular-nums">
+                {{ insights ? formatMetric(insights.active_connections) : 'Unavailable' }}
               </CardTitle>
-              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
+              <p v-if="!insightsLoading && (!insights || formatMetric(insights.active_connections) === 'Unavailable')" class="text-xs text-muted-foreground">
+                Unable to observe right now
+              </p>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
               <CardDescription>Backup status</CardDescription>
-              <CardTitle class="text-xl tabular-nums">
-                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.backup_status) : 'Unavailable' }}
+              <Skeleton v-if="insightsLoading" class="h-7 w-24" />
+              <CardTitle v-else class="text-xl tabular-nums">
+                {{ insights ? formatMetric(insights.backup_status) : 'Unavailable' }}
               </CardTitle>
-              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
+              <p v-if="!insightsLoading && (!insights || formatMetric(insights.backup_status) === 'Unavailable')" class="text-xs text-muted-foreground">
+                Unable to observe right now
+              </p>
             </CardHeader>
           </Card>
           <Card>
             <CardHeader>
               <CardDescription>Replication lag</CardDescription>
-              <CardTitle class="text-xl tabular-nums">
-                {{ insightsLoading ? 'Loading…' : insights ? formatMetric(insights.replication_lag) : 'Unavailable' }}
+              <Skeleton v-if="insightsLoading" class="h-7 w-24" />
+              <CardTitle v-else class="text-xl tabular-nums">
+                {{ insights ? formatMetric(insights.replication_lag) : 'Unavailable' }}
               </CardTitle>
-              <p v-if="!insightsLoading && !insights" class="text-xs text-muted-foreground">Unable to observe right now</p>
+              <p v-if="!insightsLoading && (!insights || formatMetric(insights.replication_lag) === 'Unavailable')" class="text-xs text-muted-foreground">
+                Unable to observe right now
+              </p>
             </CardHeader>
           </Card>
         </div>
 
         <section class="flex flex-col gap-3">
-          <h2 class="text-base text-foreground">Active sessions (scoped)</h2>
+          <h2 class="text-base text-foreground">Active sessions</h2>
           <Table>
             <TableHeader>
               <TableRow>
@@ -740,7 +870,7 @@ onMounted(() => {
               </TableRow>
               <TableRow v-if="!insights || insights.sessions.length === 0">
                 <TableCell colspan="3" class="py-6 text-center text-muted-foreground">
-                  {{ insightsError ? 'Sessions could not be loaded.' : 'No other active sessions.' }}
+                  {{ insightsError ? 'Sessions could not be loaded.' : 'No active sessions right now.' }}
                 </TableCell>
               </TableRow>
             </TableBody>
