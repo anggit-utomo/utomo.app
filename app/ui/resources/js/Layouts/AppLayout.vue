@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
-import { Menu, X } from 'lucide-vue-next'
+import { Menu } from '@lucide/vue'
 import { ref } from 'vue'
-import { DialogClose, DialogContent, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { Toaster } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
 import { dismissGlobalCredential, globalCredential } from '@/lib/provisioningStore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Separator } from '@/components/ui/separator'
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Toaster } from '@/components/ui/sonner'
 import OneTimeCredentialModal from '../Components/OneTimeCredentialModal.vue'
 import ProvisioningStatusCard from '../Components/ProvisioningStatusCard.vue'
 import StatusBadge from '../Components/StatusBadge.vue'
@@ -57,7 +58,7 @@ const logout = (): void => {
 
 <template>
   <div class="min-h-screen bg-background text-foreground">
-    <header class="sticky top-0 z-20 border-b border-border bg-card">
+    <header class="sticky top-0 z-20 border-b-[0.5px] border-border bg-card">
       <div class="mx-auto flex h-14 max-w-[1440px] items-center justify-between gap-4 px-5 sm:px-6 lg:px-8">
         <div class="flex min-w-0 items-center gap-3 sm:gap-6">
           <Button
@@ -68,7 +69,7 @@ const logout = (): void => {
             class="min-h-[44px] min-w-[44px] md:hidden"
             @click="mobileMenuOpen = true"
           >
-            <Menu class="size-5" />
+            <Menu />
           </Button>
 
           <Link href="/" class="shrink-0 text-sm tracking-[-0.01em] text-foreground">
@@ -80,6 +81,7 @@ const logout = (): void => {
               v-for="item in navItems"
               :key="item.key"
               :href="item.href"
+              :aria-current="activeNav === item.key ? 'page' : undefined"
               class="rounded-md px-3 py-1.5 text-sm transition-colors"
               :class="
                 activeNav === item.key
@@ -93,8 +95,9 @@ const logout = (): void => {
 
           <div
             v-if="studioContext"
-            class="hidden min-w-0 items-center gap-2 border-l border-border pl-4 md:flex"
+            class="hidden min-w-0 items-center gap-2 md:flex"
           >
+            <Separator orientation="vertical" class="mr-2 h-5" />
             <span class="truncate font-mono text-xs text-foreground">
               {{ studioContext.logicalName }}
             </span>
@@ -112,50 +115,41 @@ const logout = (): void => {
     </header>
 
     <!-- Mobile slide-over drawer -->
-    <DialogRoot :open="mobileMenuOpen" @update:open="mobileMenuOpen = $event">
-      <DialogPortal>
-        <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
-        <DialogContent
-          class="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col gap-6 bg-card p-5 shadow-modal"
-        >
-          <div class="flex items-center justify-between">
-            <DialogTitle class="text-sm text-foreground">utomo.app</DialogTitle>
-            <DialogClose as-child>
-              <Button type="button" variant="ghost" size="icon" aria-label="Close navigation menu">
-                <X class="size-4" />
-              </Button>
-            </DialogClose>
-          </div>
+    <Sheet :open="mobileMenuOpen" @update:open="mobileMenuOpen = $event">
+      <SheetContent side="left" class="w-[280px] max-w-[85vw] gap-6 p-5">
+        <SheetHeader class="p-0">
+          <SheetTitle class="text-sm text-foreground">utomo.app</SheetTitle>
+        </SheetHeader>
 
-          <nav aria-label="Mobile navigation" class="flex flex-col gap-1">
-            <Link
-              v-for="item in navItems"
-              :key="item.key"
-              :href="item.href"
-              class="flex min-h-[44px] items-center rounded-md px-3 text-sm transition-colors"
-              :class="
-                activeNav === item.key
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-              "
-              @click="mobileMenuOpen = false"
-            >
-              {{ item.label }}
-            </Link>
-          </nav>
+        <nav aria-label="Mobile navigation" class="flex flex-col gap-1">
+          <Link
+            v-for="item in navItems"
+            :key="item.key"
+            :href="item.href"
+            :aria-current="activeNav === item.key ? 'page' : undefined"
+            class="flex min-h-[44px] items-center rounded-md px-3 text-sm transition-colors"
+            :class="
+              activeNav === item.key
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+            "
+            @click="mobileMenuOpen = false"
+          >
+            {{ item.label }}
+          </Link>
+        </nav>
 
-          <div class="mt-auto flex flex-col gap-3 border-t border-border pt-4">
-            <div class="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Plan</span>
-              <Badge variant="secondary">{{ planLabel }}</Badge>
-            </div>
-            <Button variant="outline" class="min-h-[44px] w-full" @click="logout">
-              Logout
-            </Button>
+        <div class="mt-auto flex flex-col gap-3 border-t-[0.5px] border-border pt-4">
+          <div class="flex items-center justify-between text-xs text-muted-foreground">
+            <span>Plan</span>
+            <Badge variant="secondary">{{ planLabel }}</Badge>
           </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
+          <Button variant="outline" class="min-h-[44px] w-full" @click="logout">
+            Logout
+          </Button>
+        </div>
+      </SheetContent>
+    </Sheet>
 
     <main class="mx-auto max-w-[1440px] px-5 py-6 sm:px-6 lg:px-8">
       <slot />
@@ -163,6 +157,6 @@ const logout = (): void => {
 
     <ProvisioningStatusCard />
     <OneTimeCredentialModal :credential="globalCredential" @dismiss="dismissGlobalCredential" />
-    <Toaster position="bottom-left" :toast-options="{ style: { background: 'var(--card)', color: 'var(--foreground)' } }" />
+    <Toaster position="bottom-left" />
   </div>
 </template>
