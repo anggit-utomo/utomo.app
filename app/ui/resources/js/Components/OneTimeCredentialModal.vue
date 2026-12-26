@@ -94,7 +94,7 @@ const downloadCredentials = (): void => {
   <Dialog :open="credential !== null">
     <DialogContent
       :show-close-button="false"
-      class="max-h-[90vh] max-w-[520px] overflow-y-auto"
+      class="max-h-[90vh] w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto sm:max-w-[560px]"
       @pointer-down-outside.prevent
       @escape-key-down.prevent
       @interact-outside.prevent
@@ -118,50 +118,50 @@ const downloadCredentials = (): void => {
           </AlertDescription>
         </Alert>
 
-        <div class="flex flex-col gap-2 text-sm">
-          <div v-if="fullUri" class="flex flex-col gap-1">
+        <div class="flex min-w-0 flex-col gap-2 text-sm">
+          <div v-if="fullUri" class="flex min-w-0 flex-col gap-1">
             <span class="text-xs text-muted-foreground">Connection string</span>
-            <div class="flex items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
-              <code class="truncate font-mono text-xs text-foreground">{{ fullUri }}</code>
-              <CopyButton :value="fullUri" label="Copy full connection string" />
+            <div class="flex min-w-0 items-center justify-between gap-2 rounded-md bg-muted px-3 py-2">
+              <code class="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{{ fullUri }}</code>
+              <CopyButton :value="fullUri" label="Copy full connection string" class="shrink-0" />
             </div>
           </div>
 
-          <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
-            <span class="text-xs text-muted-foreground">Password</span>
-            <div class="flex min-w-0 items-center gap-1">
-              <code class="truncate font-mono text-xs text-foreground">{{ credential.oneTimePassword }}</code>
-              <CopyButton :value="credential.oneTimePassword" label="Copy password" />
+          <div class="flex min-w-0 items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
+            <span class="shrink-0 text-xs text-muted-foreground">Password</span>
+            <div class="flex min-w-0 flex-1 items-center justify-end gap-1">
+              <code class="min-w-0 truncate font-mono text-xs text-foreground">{{ credential.oneTimePassword }}</code>
+              <CopyButton :value="credential.oneTimePassword" label="Copy password" class="shrink-0" />
             </div>
           </div>
 
           <template v-if="credential.connection">
-            <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Host</span>
-              <div class="flex min-w-0 items-center gap-1">
-                <code class="truncate font-mono text-xs">{{ credential.connection.host }}</code>
-                <CopyButton :value="credential.connection.host" label="Copy host" />
+            <div class="flex min-w-0 items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
+              <span class="shrink-0 text-xs text-muted-foreground">Host</span>
+              <div class="flex min-w-0 flex-1 items-center justify-end gap-1">
+                <code class="min-w-0 truncate font-mono text-xs">{{ credential.connection.host }}</code>
+                <CopyButton :value="credential.connection.host" label="Copy host" class="shrink-0" />
               </div>
             </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Port</span>
+            <div class="flex min-w-0 items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
+              <span class="shrink-0 text-xs text-muted-foreground">Port</span>
               <div class="flex items-center gap-1">
                 <code class="font-mono text-xs tabular-nums">{{ credential.connection.port }}</code>
-                <CopyButton :value="String(credential.connection.port)" label="Copy port" />
+                <CopyButton :value="String(credential.connection.port)" label="Copy port" class="shrink-0" />
               </div>
             </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Database</span>
-              <div class="flex min-w-0 items-center gap-1">
-                <code class="truncate font-mono text-xs">{{ credential.connection.database }}</code>
-                <CopyButton :value="credential.connection.database" label="Copy database name" />
+            <div class="flex min-w-0 items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
+              <span class="shrink-0 text-xs text-muted-foreground">Database</span>
+              <div class="flex min-w-0 flex-1 items-center justify-end gap-1">
+                <code class="min-w-0 truncate font-mono text-xs">{{ credential.connection.database }}</code>
+                <CopyButton :value="credential.connection.database" label="Copy database name" class="shrink-0" />
               </div>
             </div>
-            <div class="flex items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
-              <span class="text-xs text-muted-foreground">Role</span>
-              <div class="flex min-w-0 items-center gap-1">
-                <code class="truncate font-mono text-xs">{{ credential.connection.role }}</code>
-                <CopyButton :value="credential.connection.role" label="Copy role" />
+            <div class="flex min-w-0 items-center justify-between gap-2 rounded-md border-[0.5px] border-border px-3 py-2">
+              <span class="shrink-0 text-xs text-muted-foreground">Role</span>
+              <div class="flex min-w-0 flex-1 items-center justify-end gap-1">
+                <code class="min-w-0 truncate font-mono text-xs">{{ credential.connection.role }}</code>
+                <CopyButton :value="credential.connection.role" label="Copy role" class="shrink-0" />
               </div>
             </div>
           </template>

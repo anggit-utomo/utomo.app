@@ -89,7 +89,7 @@ const filteredDatabases = computed(() => {
         <div class="flex flex-col gap-1">
           <h1 class="text-2xl tracking-[-0.01em] text-foreground">Databases</h1>
           <p class="text-sm text-muted-foreground">
-            Your PostgreSQL 16 databases.
+            Your PostgreSQL databases.
           </p>
         </div>
         <Button :disabled="props.admissionPaused" @click="createDialogOpen = true">Create database</Button>

@@ -59,7 +59,7 @@ const submit = (): void => {
       <DialogHeader>
         <DialogTitle>Create database</DialogTitle>
         <DialogDescription>
-          Give your PostgreSQL 16 database a short name.
+          Give your PostgreSQL database a short name.
         </DialogDescription>
       </DialogHeader>
 

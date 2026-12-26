@@ -398,7 +398,16 @@ class TenantMembershipService implements TenantMembershipServiceInterface
         string $actorPrincipalId,
         string $tenantId,
     ): array {
-        $this->lockAndGetRole($actorPrincipalId, $tenantId);
+        $membership = $this->queryBuilder->create()
+            ->table('memberships')
+            ->select('role')
+            ->where('tenant_id', '=', $tenantId)
+            ->where('principal_id', '=', $actorPrincipalId)
+            ->first();
+
+        if ($membership === null) {
+            throw TenantAccessDeniedException::notMember($actorPrincipalId, $tenantId);
+        }
 
         /** @var list<array<string, mixed>> $rows */
         $rows = $this->queryBuilder->create()

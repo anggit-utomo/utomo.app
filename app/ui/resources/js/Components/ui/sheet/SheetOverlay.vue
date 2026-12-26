@@ -15,7 +15,7 @@ const delegatedProps = reactiveOmit(props, "class")
     v-bind="delegatedProps"
     :class="
       cn(
-        'fixed inset-0 bg-black/30 transition-opacity duration-200 ease-out supports-backdrop-filter:backdrop-blur-[2px] dark:bg-black/90 data-[state=closed]:opacity-0',
+        'fixed inset-0 bg-black/30 transition-opacity duration-200 ease-out starting:opacity-0 supports-backdrop-filter:backdrop-blur-[2px] dark:bg-black/90 data-[state=closed]:opacity-0',
         props.class,
       )
     "

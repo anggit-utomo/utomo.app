@@ -124,7 +124,7 @@ const resendVerification = async (): Promise<void> => {
         <div class="flex flex-col gap-1">
           <h1 class="text-2xl tracking-[-0.01em] text-foreground">Dashboard</h1>
           <p class="text-sm text-muted-foreground">
-            {{ isFirstTime ? 'Get your first PostgreSQL 16 database running in three quick steps.' : 'Your workspace overview.' }}
+            {{ isFirstTime ? 'Get your first PostgreSQL database running in three quick steps.' : 'Your workspace overview.' }}
           </p>
         </div>
         <Button v-if="!isFirstTime" :disabled="props.admissionPaused" @click="createDialogOpen = true">

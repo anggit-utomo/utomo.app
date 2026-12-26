@@ -10,6 +10,7 @@ use App\Billing\Exception\Founding50Exception;
 use App\Capacity\Contract\AdmissionGateInterface;
 use App\Capacity\Exception\AdmissionDeniedException;
 use App\Identity\Contract\AuthServiceInterface;
+use App\Provisioning\Contract\ActivationObserverInterface;
 use App\Provisioning\Contract\CredentialLifecycleServiceInterface;
 use App\Provisioning\Contract\ProvisioningCoordinatorInterface;
 use App\Provisioning\Exception\ProvisioningException;
@@ -33,7 +34,9 @@ use Marko\Routing\Http\Request;
 use Marko\Routing\Http\Response;
 use Marko\Routing\RedirectorInterface;
 use Marko\Session\Contracts\SessionInterface;
+use PDO;
 use SortDirection;
+use Throwable;
 
 #[Middleware(SecurityHeadersMiddleware::class, CsrfMiddleware::class, RateLimitMiddleware::class)]
 class DashboardController
@@ -43,6 +46,7 @@ class DashboardController
         private readonly Founding50AllocatorInterface $founding50,
         private readonly ProvisioningCoordinatorInterface $provisioning,
         private readonly CredentialLifecycleServiceInterface $credentials,
+        private readonly ActivationObserverInterface $activationObserver,
         private readonly AuditLoggerInterface $audit,
         private readonly AdmissionGateInterface $admissionGate,
         private readonly QueryBuilderFactoryInterface $queryBuilder,
@@ -162,6 +166,8 @@ class DashboardController
             ])->withStatus(404);
         }
 
+        $row = $this->refreshActivationIfNeeded($row, $tenantId);
+
         $scopedEvents = $this->queryBuilder->create()
             ->table('audit_events')
             ->select('id', 'action', 'target_type', 'target_id', 'outcome', 'created_at')
@@ -205,6 +211,8 @@ class DashboardController
             return Response::json(['error' => 'Database resource not found.'], 404);
         }
 
+        $row = $this->refreshActivationIfNeeded($row, $tenantId);
+
         return Response::json([
             'id' => (string) $row['id'],
             'logical_name' => (string) $row['logical_name'],
@@ -213,6 +221,65 @@ class DashboardController
             'activated' => ($row['activated_at'] ?? null) !== null,
             'connection' => $this->buildConnectionInfo($row),
         ]);
+    }
+
+    /**
+     * Best-effort check of pg_stat_activity when a ready database is not yet marked activated.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function refreshActivationIfNeeded(array $row, string $tenantId): array
+    {
+        if (($row['status'] ?? null) !== 'ready' || ($row['activated_at'] ?? null) !== null) {
+            return $row;
+        }
+
+        $dbName = (string) ($row['db_name'] ?? '');
+        $roleName = (string) ($row['role_name'] ?? '');
+        if ($dbName === '' || $roleName === '') {
+            return $row;
+        }
+
+        try {
+            $host = $this->config->getString('tenant_database.host');
+            $port = $this->config->getInt('tenant_database.port');
+            $adminDb = $this->config->getString('tenant_database.database');
+            $adminUser = $this->config->getString('tenant_database.username');
+            $adminPass = $this->config->getString('tenant_database.password');
+
+            $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s', $host, $port, $adminDb);
+            $pdo = new PDO($dsn, $adminUser, $adminPass, [
+                PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_TIMEOUT => 2,
+            ]);
+
+            $stmt = $pdo->prepare(
+                'SELECT datname, usename, application_name FROM pg_stat_activity '
+                . 'WHERE datname = :db_name AND usename = :role_name AND pid <> pg_backend_pid()'
+            );
+            $stmt->execute([
+                'db_name' => $dbName,
+                'role_name' => $roleName,
+            ]);
+
+            /** @var list<array{datname?: string|null, usename?: string|null, application_name?: string|null}> $sessions */
+            $sessions = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if ($sessions === [] || $this->activationObserver->pollActiveSessions($sessions) === 0) {
+                return $row;
+            }
+
+            $fresh = $this->queryBuilder->create()
+                ->table('database_resources')
+                ->select('id', 'logical_name', 'db_name', 'role_name', 'generation', 'status', 'activated_at', 'created_at')
+                ->where('id', '=', (string) $row['id'])
+                ->where('tenant_id', '=', $tenantId)
+                ->first();
+
+            return $fresh ?? $row;
+        } catch (Throwable) {
+            return $row;
+        }
     }
 
     /**

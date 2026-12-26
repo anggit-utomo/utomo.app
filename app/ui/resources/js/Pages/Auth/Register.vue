@@ -93,7 +93,7 @@ const submit = (): void => {
       <CardHeader class="flex flex-col gap-1">
         <CardTitle class="text-2xl tracking-[-0.01em] text-balance">Create your account</CardTitle>
         <CardDescription class="text-pretty">
-          Managed PostgreSQL 16, ready in seconds.
+          Managed PostgreSQL, ready in seconds.
         </CardDescription>
       </CardHeader>
 
@@ -166,7 +166,7 @@ const submit = (): void => {
                 </Button>
               </div>
               <FieldError v-if="passwordError">{{ passwordError }}</FieldError>
-              <FieldDescription v-else>Must be at least 12 characters.</FieldDescription>
+              <FieldDescription v-else class="text-xs">Must be at least 12 characters.</FieldDescription>
             </Field>
 
             <Field :data-invalid="Boolean(passwordConfirmationError) || undefined">
