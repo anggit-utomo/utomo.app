@@ -34,7 +34,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { formatPlanLabel } from '@/lib/plan'
 import SqlEditor from '../Components/SqlEditor.vue'
 import AppLayout from '../Layouts/AppLayout.vue'
@@ -93,6 +93,13 @@ const props = defineProps<{
 }>()
 
 type TabKey = 'explorer' | 'schema' | 'data' | 'sql' | 'insights'
+const studioTabs: Array<{ key: TabKey; label: string }> = [
+  { key: 'explorer', label: 'Explorer' },
+  { key: 'schema', label: 'Schema' },
+  { key: 'data', label: 'Data' },
+  { key: 'sql', label: 'SQL' },
+  { key: 'insights', label: 'Insights' },
+]
 const activeTab = ref<TabKey>('explorer')
 const error = ref<string | null>(null)
 const notice = ref<string | null>(null)
@@ -351,21 +358,36 @@ onMounted(() => {
       badge: database.badge,
     }"
   >
-    <Tabs :model-value="activeTab" class="flex flex-col gap-6" @update:model-value="onTabChange">
-      <div class="flex flex-wrap items-center justify-between gap-4">
-        <TabsList aria-label="Database Studio Authority Modes">
-          <TabsTrigger value="explorer">Explorer</TabsTrigger>
-          <TabsTrigger value="schema">Schema</TabsTrigger>
-          <TabsTrigger value="data">Data</TabsTrigger>
-          <TabsTrigger value="sql">SQL</TabsTrigger>
-          <TabsTrigger value="insights">Insights</TabsTrigger>
-        </TabsList>
-
-        <p class="text-xs tabular-nums text-muted-foreground">
-          Timeout {{ (limits.statement_timeout_ms / 1000).toFixed(0) }}s · Max {{ limits.max_rows }} rows · Studio excluded from Activation
-        </p>
+    <template #context-bar>
+      <div
+        role="tablist"
+        aria-label="Database Studio modes"
+        class="inline-flex h-8 w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground"
+      >
+        <button
+          v-for="tab in studioTabs"
+          :key="tab.key"
+          type="button"
+          role="tab"
+          :aria-selected="activeTab === tab.key"
+          class="inline-flex h-full items-center justify-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          :class="
+            activeTab === tab.key
+              ? 'bg-secondary text-foreground shadow-button'
+              : 'text-muted-foreground hover:text-foreground'
+          "
+          @click="onTabChange(tab.key)"
+        >
+          {{ tab.label }}
+        </button>
       </div>
 
+      <p class="hidden text-xs tabular-nums text-muted-foreground lg:block">
+        {{ sqlMode === 'read_only' ? 'Read-only' : 'Read-write' }} · Timeout {{ (limits.statement_timeout_ms / 1000).toFixed(0) }}s · Max {{ limits.max_rows }} rows
+      </p>
+    </template>
+
+    <Tabs :model-value="activeTab" class="flex flex-col gap-6" @update:model-value="onTabChange">
       <Alert v-if="error" variant="destructive">
         <AlertDescription>{{ error }}</AlertDescription>
       </Alert>

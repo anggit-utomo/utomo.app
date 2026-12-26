@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3'
-import { Menu } from '@lucide/vue'
+import { ArrowLeft, Menu } from '@lucide/vue'
 import { ref } from 'vue'
 import { csrfHeaders } from '@/lib/csrf'
 import { dismissGlobalCredential, globalCredential } from '@/lib/provisioningStore'
@@ -92,17 +92,6 @@ const logout = (): void => {
               {{ item.label }}
             </Link>
           </nav>
-
-          <div
-            v-if="studioContext"
-            class="hidden min-w-0 items-center gap-2 md:flex"
-          >
-            <Separator orientation="vertical" class="mr-2 h-5" />
-            <span class="truncate font-mono text-xs text-foreground">
-              {{ studioContext.logicalName }}
-            </span>
-            <StatusBadge :badge="studioContext.badge" />
-          </div>
         </div>
 
         <div class="flex shrink-0 items-center gap-3">
@@ -110,6 +99,34 @@ const logout = (): void => {
           <Button variant="outline" size="sm" class="hidden md:inline-flex" @click="logout">
             Logout
           </Button>
+        </div>
+      </div>
+
+      <!-- Row 2: Dedicated Database Context / Studio bar (shown only when needed) -->
+      <div
+        v-if="studioContext || $slots['context-bar']"
+        data-slot="context-bar"
+        class="border-t-[0.5px] border-border bg-card"
+      >
+        <div class="mx-auto flex min-h-12 max-w-[1440px] flex-wrap items-center justify-between gap-3 px-5 py-1.5 sm:px-6 lg:px-8">
+          <div v-if="studioContext" class="flex min-w-0 items-center gap-2">
+            <Link
+              href="/databases"
+              class="inline-flex shrink-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ArrowLeft class="size-3.5" />
+              <span>Databases</span>
+            </Link>
+            <Separator orientation="vertical" class="h-4" />
+            <span class="truncate font-mono text-xs text-foreground">
+              {{ studioContext.logicalName }}
+            </span>
+            <StatusBadge :badge="studioContext.badge" />
+          </div>
+
+          <div v-if="$slots['context-bar']" class="flex flex-1 flex-wrap items-center justify-between gap-3 md:justify-end">
+            <slot name="context-bar" />
+          </div>
         </div>
       </div>
     </header>

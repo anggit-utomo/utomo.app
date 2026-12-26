@@ -226,13 +226,6 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
     </div>
 
     <div v-else class="flex flex-col gap-6">
-      <!-- Breadcrumb -->
-      <div class="flex items-center gap-2 text-xs text-muted-foreground">
-        <Link href="/databases" class="underline underline-offset-4 hover:text-foreground">Databases</Link>
-        <span>/</span>
-        <span class="font-mono text-foreground">{{ props.database.logical_name }}</span>
-      </div>
-
       <!-- Header (Neon-style: one clear DB status, no internal gen jargon) -->
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-col gap-1">
