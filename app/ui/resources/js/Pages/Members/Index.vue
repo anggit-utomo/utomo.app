@@ -74,6 +74,8 @@ const inviteDialogOpen = ref(false)
 const latestAcceptUrl = ref<string | null>(null)
 const removeTarget = ref<MemberItem | null>(null)
 const removeDialogOpen = ref(false)
+const revokeTarget = ref<InvitationItem | null>(null)
+const revokeDialogOpen = ref(false)
 const busy = ref(false)
 
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
@@ -134,8 +136,9 @@ const confirmRemove = async (): Promise<void> => {
   }
 }
 
-const revokeInvite = async (inv: InvitationItem): Promise<void> => {
-  if (busy.value) return
+const confirmRevokeInvite = async (): Promise<void> => {
+  const inv = revokeTarget.value
+  if (!inv || busy.value) return
   busy.value = true
   try {
     const res = await fetch(`/members/invitations/${inv.id}/revoke`, {
@@ -148,6 +151,8 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
       return
     }
     toast.success(`Revoked invitation for ${inv.invited_email}.`)
+    revokeDialogOpen.value = false
+    revokeTarget.value = null
     router.reload()
   } catch {
     toast.error('Network error while revoking invitation.')
@@ -164,7 +169,7 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
         <div class="flex flex-col gap-1">
           <h1 class="text-2xl tracking-[-0.01em] text-foreground">Members</h1>
           <p class="text-sm text-muted-foreground">
-            Manage workspace principals and time-bound Organization Invitations.
+            Manage who has access to this workspace.
           </p>
         </div>
         <Button v-if="canManage" @click="inviteDialogOpen = true">Invite member</Button>
@@ -174,7 +179,7 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
         <AlertDescription>{{ props.membersError }}</AlertDescription>
       </Alert>
 
-      <Alert v-if="latestAcceptUrl" class="flex flex-wrap items-center justify-between gap-3">
+      <Alert v-if="latestAcceptUrl" variant="info" class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex min-w-0 flex-1 flex-col gap-1">
           <AlertDescription>
             Share this single-use invitation link (shown once):
@@ -190,10 +195,10 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Principal</TableHead>
+              <TableHead>Member</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Joined</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead class="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -206,16 +211,16 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
               </TableCell>
               <TableCell>
                 <Badge :variant="member.role === 'owner' ? 'default' : 'secondary'">
-                  {{ member.role === 'owner' ? 'Owner · Payer' : member.role.charAt(0).toUpperCase() + member.role.slice(1) }}
+                  {{ member.role === 'owner' ? 'Owner' : member.role.charAt(0).toUpperCase() + member.role.slice(1) }}
                 </Badge>
               </TableCell>
               <TableCell class="tabular-nums text-muted-foreground" :title="formatFullTimestamp(member.created_at)">
                 {{ formatRelativeTimestamp(member.created_at) }}
               </TableCell>
-              <TableCell>
+              <TableCell class="text-right">
                 <div
                   v-if="canManage && member.role !== 'owner' && member.principal_id !== props.currentPrincipalId"
-                  class="flex flex-wrap items-center gap-2"
+                  class="flex flex-wrap items-center justify-end gap-2"
                 >
                   <Select :model-value="member.role" @update:model-value="(v) => updateRole(member, String(v))">
                     <SelectTrigger class="h-8 w-[120px]">
@@ -254,17 +259,17 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Invitee email</TableHead>
+              <TableHead>Email</TableHead>
               <TableHead>Role</TableHead>
               <TableHead>Expires</TableHead>
               <TableHead>Status</TableHead>
-              <TableHead>Actions</TableHead>
+              <TableHead class="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableRow v-for="inv in props.invitations" :key="inv.id">
               <TableCell class="font-mono text-xs">{{ inv.invited_email }}</TableCell>
-              <TableCell class="text-muted-foreground">{{ inv.role }}</TableCell>
+              <TableCell class="text-muted-foreground">{{ inv.role.charAt(0).toUpperCase() + inv.role.slice(1) }}</TableCell>
               <TableCell class="tabular-nums text-muted-foreground" :title="formatFullTimestamp(inv.expires_at)">
                 {{ formatRelativeTimestamp(inv.expires_at) }}
               </TableCell>
@@ -277,13 +282,13 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
                   "
                 />
               </TableCell>
-              <TableCell>
+              <TableCell class="text-right">
                 <Button
                   v-if="canManage"
-                  variant="outline"
+                  variant="destructive"
                   size="sm"
                   :disabled="busy"
-                  @click="revokeInvite(inv)"
+                  @click="revokeTarget = inv; revokeDialogOpen = true"
                 >
                   Revoke
                 </Button>
@@ -319,6 +324,24 @@ const revokeInvite = async (inv: InvitationItem): Promise<void> => {
           <AlertDialogAction variant="destructive" :disabled="busy" @click="confirmRemove">
             <Spinner v-if="busy" data-icon="inline-start" />
             <span>{{ busy ? 'Removing…' : 'Remove member' }}</span>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+
+    <AlertDialog :open="revokeDialogOpen" @update:open="revokeDialogOpen = $event">
+      <AlertDialogContent v-if="revokeTarget">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Revoke invitation</AlertDialogTitle>
+          <AlertDialogDescription>
+            This invalidates the invitation link sent to {{ revokeTarget.invited_email }}. They will need a new invite to join.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel :disabled="busy" @click="revokeDialogOpen = false">Cancel</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" :disabled="busy" @click="confirmRevokeInvite">
+            <Spinner v-if="busy" data-icon="inline-start" />
+            <span>{{ busy ? 'Revoking…' : 'Revoke invitation' }}</span>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

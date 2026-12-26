@@ -1,13 +1,20 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { toast } from 'vue-sonner'
 import { csrfHeaders } from '@/lib/csrf'
 import { parseApiError } from '@/lib/http'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -76,39 +83,37 @@ const submit = async (): Promise<void> => {
 </script>
 
 <template>
-  <DialogRoot :open="open" @update:open="emit('update:open', $event)">
-    <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
-      <DialogContent
-        class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-5 shadow-modal"
-      >
-        <div class="flex flex-col gap-1">
-          <DialogTitle class="text-base text-foreground">Invite member</DialogTitle>
-          <DialogDescription class="text-sm text-muted-foreground">
-            Accepting an invitation never transfers workspace ownership or Payer responsibility.
-          </DialogDescription>
-        </div>
+  <Dialog :open="open" @update:open="emit('update:open', $event)">
+    <DialogContent class="max-w-[440px]">
+      <DialogHeader>
+        <DialogTitle>Invite member</DialogTitle>
+        <DialogDescription>
+          Invite a teammate by email and choose their role.
+        </DialogDescription>
+      </DialogHeader>
 
-        <form class="mt-5 flex flex-col gap-4" @submit.prevent="submit">
-          <Alert v-if="errorMessage" variant="destructive">
-            <AlertDescription>{{ errorMessage }}</AlertDescription>
-          </Alert>
+      <form class="flex flex-col gap-5" @submit.prevent="submit">
+        <Alert v-if="errorMessage" variant="destructive">
+          <AlertDescription>{{ errorMessage }}</AlertDescription>
+        </Alert>
 
-          <div class="flex flex-col gap-1.5">
-            <Label for="invite-email">Email address</Label>
+        <FieldGroup class="gap-4">
+          <Field>
+            <FieldLabel for="invite-email">Email address</FieldLabel>
             <Input
               id="invite-email"
               v-model="email"
               type="email"
+              autofocus
               required
               placeholder="teammate@example.com"
             />
-          </div>
+          </Field>
 
-          <div class="flex flex-col gap-1.5">
-            <Label for="invite-role">Role</Label>
+          <Field>
+            <FieldLabel for="invite-role">Role</FieldLabel>
             <Select v-model="role">
-              <SelectTrigger id="invite-role">
+              <SelectTrigger id="invite-role" class="w-full">
                 <SelectValue placeholder="Select role" />
               </SelectTrigger>
               <SelectContent>
@@ -118,24 +123,24 @@ const submit = async (): Promise<void> => {
                 </SelectGroup>
               </SelectContent>
             </Select>
-          </div>
+          </Field>
+        </FieldGroup>
 
-          <div class="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              :disabled="submitting"
-              @click="emit('update:open', false)"
-            >
-              Cancel
-            </Button>
-            <Button type="submit" :disabled="submitting || !email.trim()">
-              <Spinner v-if="submitting" data-icon="inline-start" />
-              <span>{{ submitting ? 'Sending invite…' : 'Send invitation' }}</span>
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </DialogPortal>
-  </DialogRoot>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            :disabled="submitting"
+            @click="emit('update:open', false)"
+          >
+            Cancel
+          </Button>
+          <Button type="submit" :disabled="submitting || !email.trim()">
+            <Spinner v-if="submitting" data-icon="inline-start" />
+            <span>{{ submitting ? 'Sending invite…' : 'Send invitation' }}</span>
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 </template>
