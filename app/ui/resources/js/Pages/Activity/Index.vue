@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { router } from '@inertiajs/vue3'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { formatFullTimestamp, formatRelativeTimestamp, outcomeBadgeMeta } from '@/lib/format'
 import { formatPlanLabel } from '@/lib/plan'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -49,10 +50,20 @@ const props = defineProps<{
 
 const outcome = ref(props.filters.outcome || 'all')
 const action = ref(props.filters.action || '')
+const rateLimitError = ref<string | null>(null)
+
+const offInvalid = router.on('invalid', (event) => {
+  if (event.detail.response.status === 429) {
+    event.preventDefault()
+    rateLimitError.value = 'Too many requests. Please wait a moment and try again.'
+  }
+})
+onBeforeUnmount(() => offInvalid())
 
 const planLabel = computed(() => formatPlanLabel(props.founding50?.status === 'active' ? 'founding_50' : 'free'))
 
 const applyFilters = (page = 1): void => {
+  rateLimitError.value = null
   const params: Record<string, string | number> = { page }
   if (outcome.value && outcome.value !== 'all') params.outcome = outcome.value
   if (action.value.trim()) params.action = action.value.trim()
@@ -60,6 +71,7 @@ const applyFilters = (page = 1): void => {
 }
 
 const resetFilters = (): void => {
+  rateLimitError.value = null
   outcome.value = 'all'
   action.value = ''
   router.get('/activity', {}, { preserveState: true, replace: true })
@@ -72,9 +84,13 @@ const resetFilters = (): void => {
       <div class="flex flex-col gap-1">
         <h1 class="text-2xl tracking-[-0.01em] text-foreground">Activity</h1>
         <p class="text-sm text-muted-foreground">
-          Append-only record of redacted control-plane events. Passwords, SQL, and row data are never stored.
+          Recent workspace events. Passwords and query data are never logged.
         </p>
       </div>
+
+      <Alert v-if="rateLimitError" variant="warning">
+        <AlertDescription>{{ rateLimitError }}</AlertDescription>
+      </Alert>
 
       <!-- Filter Row -->
       <form class="flex flex-wrap items-center gap-3" @submit.prevent="applyFilters(1)">
@@ -137,8 +153,8 @@ const resetFilters = (): void => {
                 <p class="text-sm text-muted-foreground">
                   {{
                     outcome !== 'all' || action.trim() !== ''
-                      ? 'No audit events match the current filters.'
-                      : 'No audit events recorded yet.'
+                      ? 'No events match the current filters.'
+                      : 'No activity recorded yet.'
                   }}
                 </p>
                 <Button
