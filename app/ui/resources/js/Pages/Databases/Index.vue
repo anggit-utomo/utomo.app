@@ -81,7 +81,7 @@ const filteredDatabases = computed(() => {
     <div class="flex flex-col gap-6">
       <Alert v-if="props.admissionPaused" variant="destructive">
         <AlertDescription>
-          New database creation is temporarily paused to protect node capacity. Existing databases keep running.
+          New database creation is temporarily paused. Existing databases keep running.
         </AlertDescription>
       </Alert>
 
@@ -92,7 +92,7 @@ const filteredDatabases = computed(() => {
             Your PostgreSQL 16 databases.
           </p>
         </div>
-        <Button @click="createDialogOpen = true">Create database</Button>
+        <Button :disabled="props.admissionPaused" @click="createDialogOpen = true">Create database</Button>
       </div>
 
       <!-- Filter Row -->
@@ -112,10 +112,10 @@ const filteredDatabases = computed(() => {
             <SelectGroup>
               <SelectItem value="active">Active (hide deleted)</SelectItem>
               <SelectItem value="all">All statuses</SelectItem>
-              <SelectItem value="ready">Ready</SelectItem>
+              <SelectItem value="ready">Online</SelectItem>
               <SelectItem value="provisioning">Creating</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
-              <SelectItem value="suspended">Suspended</SelectItem>
+              <SelectItem value="suspended">Paused</SelectItem>
               <SelectItem value="failed">Failed</SelectItem>
               <SelectItem value="deleted">Deleted</SelectItem>
             </SelectGroup>
@@ -138,7 +138,7 @@ const filteredDatabases = computed(() => {
             <TableCell>
               <Link
                 :href="`/databases/${db.id}`"
-                class="font-mono text-xs text-foreground underline underline-offset-4"
+                class="font-mono text-xs text-foreground link-underline"
               >
                 {{ db.logical_name }}
               </Link>
@@ -150,7 +150,7 @@ const filteredDatabases = computed(() => {
               <StatusBadge
                 :badge="
                   db.activated
-                    ? { key: 'connected', label: 'Connected', tone: 'positive', description: 'External app connection observed.' }
+                    ? { key: 'connected', label: 'Connected', tone: 'positive', description: 'Connected to an app.' }
                     : { key: 'not_connected', label: 'Not connected yet', tone: 'neutral', description: 'Waiting for your first app connection.' }
                 "
               />
@@ -172,7 +172,7 @@ const filteredDatabases = computed(() => {
                 <p class="text-sm text-muted-foreground">
                   {{ props.databases.length === 0 ? 'No databases created yet.' : 'No databases match the current filter.' }}
                 </p>
-                <Button v-if="props.databases.length === 0" @click="createDialogOpen = true">
+                <Button v-if="props.databases.length === 0" :disabled="props.admissionPaused" @click="createDialogOpen = true">
                   Create your first database
                 </Button>
                 <Button

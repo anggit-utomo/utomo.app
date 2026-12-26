@@ -229,23 +229,20 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
       <!-- Header (Neon-style: one clear DB status, no internal gen jargon) -->
       <div class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-col gap-1">
-          <div class="flex flex-wrap items-center gap-2.5">
-            <h1 class="font-mono text-2xl tracking-[-0.01em] text-foreground">
-              {{ props.database.logical_name }}
-            </h1>
-            <StatusBadge :badge="props.database.badge" />
-          </div>
+          <h1 class="font-mono text-2xl tracking-[-0.01em] text-foreground">
+            {{ props.database.logical_name }}
+          </h1>
 
           <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span
               class="inline-block size-1.5 rounded-full"
-              :class="props.database.activated ? 'bg-emerald-600' : 'bg-muted-foreground/40'"
+              :class="props.database.activated ? 'bg-success' : 'bg-muted-foreground/40'"
             />
-            <span>
+            <span :class="props.database.activated ? 'text-success' : ''">
               {{
                 props.database.activated
                   ? `Connected · first app seen ${formatRelativeTimestamp(props.database.activated_at)}`
-                  : 'No app connected yet'
+                  : 'Copy the connection string below to connect your app.'
               }}
             </span>
             <Button
@@ -397,7 +394,7 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
                   <span class="text-xs text-muted-foreground">
                     {{
                       props.database.status === 'suspended'
-                        ? 'Re-enables login for this generation.'
+                        ? 'Re-enables access to this database.'
                         : 'Disables login and closes active sessions without deleting data.'
                     }}
                   </span>
@@ -434,36 +431,6 @@ const runLifecycle = async (action: 'suspend' | 'resume' | 'delete'): Promise<vo
               </div>
             </CardContent>
           </Card>
-
-          <!-- Scoped Activity Table (directly on page ground) -->
-          <section class="flex flex-col gap-3">
-            <h2 class="text-base text-foreground">Database activity</h2>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Action</TableHead>
-                  <TableHead>Outcome</TableHead>
-                  <TableHead>When</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                <TableRow v-for="event in props.auditEvents" :key="event.id">
-                  <TableCell class="font-mono text-xs">{{ event.action }}</TableCell>
-                  <TableCell>
-                    <StatusBadge :badge="outcomeBadgeMeta(event.outcome)" />
-                  </TableCell>
-                  <TableCell class="tabular-nums text-muted-foreground" :title="formatFullTimestamp(event.created_at)">
-                    {{ formatRelativeTimestamp(event.created_at) }}
-                  </TableCell>
-                </TableRow>
-                <TableRow v-if="props.auditEvents.length === 0">
-                  <TableCell colspan="3" class="py-6 text-center text-muted-foreground">
-                    No activity recorded for this database yet.
-                  </TableCell>
-                </TableRow>
-              </TableBody>
-            </Table>
-          </section>
         </TabsContent>
       </Tabs>
     </div>

@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { queueDatabaseCreation, type ReadyCredentialPayload } from '@/lib/provisioningStore'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 
 export type { ReadyCredentialPayload }
 
@@ -47,47 +54,42 @@ const submit = (): void => {
 </script>
 
 <template>
-  <DialogRoot :open="open" @update:open="emit('update:open', $event)">
-    <DialogPortal>
-      <DialogOverlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px]" />
-      <DialogContent
-        class="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-[440px] -translate-x-1/2 -translate-y-1/2 rounded-lg bg-card p-5 shadow-modal"
-      >
-        <div class="flex flex-col gap-1">
-          <DialogTitle class="text-base text-foreground">Create database</DialogTitle>
-          <DialogDescription class="text-sm text-muted-foreground">
-            Give your PostgreSQL 16 database a short name.
-          </DialogDescription>
-        </div>
+  <Dialog :open="open" @update:open="emit('update:open', $event)">
+    <DialogContent class="max-w-[440px]">
+      <DialogHeader>
+        <DialogTitle>Create database</DialogTitle>
+        <DialogDescription>
+          Give your PostgreSQL 16 database a short name.
+        </DialogDescription>
+      </DialogHeader>
 
-        <form class="mt-5 flex flex-col gap-4" @submit.prevent="submit">
-          <div class="flex flex-col gap-1.5">
-            <Label for="create-db-logical-name">Database name</Label>
-            <Input
-              id="create-db-logical-name"
-              v-model="logicalName"
-              type="text"
-              required
-              autofocus
-              autocomplete="off"
-              :aria-invalid="Boolean(validationError)"
-              class="font-mono"
-              placeholder="app-staging"
-            />
-            <p v-if="validationError" class="text-xs text-destructive">{{ validationError }}</p>
-            <p v-else class="text-xs text-muted-foreground">Lowercase letters, numbers, or hyphens (3–48 chars).</p>
-          </div>
+      <form class="flex flex-col gap-5" @submit.prevent="submit">
+        <Field :data-invalid="Boolean(validationError) || undefined">
+          <FieldLabel for="create-db-logical-name">Database name</FieldLabel>
+          <Input
+            id="create-db-logical-name"
+            v-model="logicalName"
+            type="text"
+            required
+            autofocus
+            autocomplete="off"
+            :aria-invalid="Boolean(validationError)"
+            class="font-mono"
+            placeholder="app-staging"
+          />
+          <FieldError v-if="validationError">{{ validationError }}</FieldError>
+          <FieldDescription v-else>Lowercase letters, numbers, or hyphens (3–48 chars).</FieldDescription>
+        </Field>
 
-          <div class="mt-2 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="outline" @click="emit('update:open', false)">
-              Cancel
-            </Button>
-            <Button type="submit" :disabled="!logicalName.trim()">
-              Create database
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </DialogPortal>
-  </DialogRoot>
+        <DialogFooter>
+          <Button type="button" variant="outline" @click="emit('update:open', false)">
+            Cancel
+          </Button>
+          <Button type="submit" :disabled="!logicalName.trim()">
+            Create database
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  </Dialog>
 </template>

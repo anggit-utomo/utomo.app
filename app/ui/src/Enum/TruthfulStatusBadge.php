@@ -31,9 +31,9 @@ enum TruthfulStatusBadge: string
             ],
             self::Ready => [
                 'key' => $this->value,
-                'label' => 'Ready',
+                'label' => 'Online',
                 'tone' => 'positive',
-                'description' => 'Provisioning verified with dedicated least-privilege role.',
+                'description' => 'Database is running and accepting connections.',
             ],
             self::OutcomeUnknown => [
                 'key' => $this->value,
@@ -55,9 +55,9 @@ enum TruthfulStatusBadge: string
             ],
             self::Suspended => [
                 'key' => $this->value,
-                'label' => 'Suspended',
+                'label' => 'Paused',
                 'tone' => 'warning',
-                'description' => 'Role login disabled and active sessions terminated.',
+                'description' => 'Database is paused. Your data is preserved.',
             ],
             self::Deleted => [
                 'key' => $this->value,
