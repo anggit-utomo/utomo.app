@@ -49,6 +49,10 @@ class AuthController
     #[Get('/login', name: 'login')]
     public function showLogin(Request $request): Response
     {
+        if ($this->resolvePrincipalId() !== null) {
+            return $this->redirector->toRoute('dashboard');
+        }
+
         return $this->inertia->render($request, 'Auth/Login', $this->viewModels->authProps());
     }
 
@@ -80,6 +84,10 @@ class AuthController
     #[Get('/register', name: 'register')]
     public function showRegister(Request $request): Response
     {
+        if ($this->resolvePrincipalId() !== null) {
+            return $this->redirector->toRoute('dashboard');
+        }
+
         return $this->inertia->render($request, 'Auth/Register', $this->viewModels->authProps());
     }
 
@@ -90,6 +98,7 @@ class AuthController
         #[FromBody] string $email,
         #[FromBody] string $password,
         #[FromBody] string $tenantName = 'Personal',
+        #[FromBody] ?string $passwordConfirmation = null,
     ): Response {
         $trimmedEmail = trim($email);
         $trimmedTenant = trim($tenantName);
@@ -103,6 +112,9 @@ class AuthController
         }
         if (strlen($password) < 12) {
             $errors['password'] = 'Password must be at least 12 characters.';
+        }
+        if ($passwordConfirmation !== null && $passwordConfirmation !== $password) {
+            $errors['passwordConfirmation'] = 'Passwords do not match.';
         }
 
         if ($errors !== []) {
@@ -184,10 +196,10 @@ class AuthController
 
         try {
             $this->emailVerification->verifyToken($token);
-        } catch (AuthenticationException|MarkoException $exception) {
+        } catch (AuthenticationException|MarkoException) {
             return $this->inertia->render($request, 'Auth/VerifyEmail', [
                 'verified' => false,
-                'error' => $exception->getMessage(),
+                'error' => 'This verification link is invalid or has expired.',
                 'authenticated' => $isAuthenticated,
             ])->withStatus(422);
         }

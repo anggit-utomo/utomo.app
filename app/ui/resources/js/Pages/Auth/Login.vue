@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { Link, useForm } from '@inertiajs/vue3'
+import { Link, router, useForm } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, ref } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { Eye, EyeOff } from '@lucide/vue'
 import { csrfHeaders } from '@/lib/csrf'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
 
 interface AuthProvider {
@@ -32,6 +33,7 @@ const props = withDefaults(
 
 const statusAlert = ref<string | null>(null)
 const needsRefresh = ref(false)
+const showPassword = ref(false)
 const form = useForm({
   email: props.old?.email ?? '',
   password: '',
@@ -79,7 +81,7 @@ const submit = (): void => {
       <CardHeader class="flex flex-col gap-1">
         <CardTitle class="text-2xl tracking-[-0.01em] text-balance">Sign in to utomo.app</CardTitle>
         <CardDescription class="text-pretty">
-          Managed PostgreSQL 16 with explicit isolation and truthful status.
+          Sign in to manage your PostgreSQL databases.
         </CardDescription>
       </CardHeader>
 
@@ -95,44 +97,61 @@ const submit = (): void => {
           </Button>
         </Alert>
 
-        <form class="flex flex-col gap-4" @submit.prevent="submit">
-          <div class="flex flex-col gap-1.5">
-            <Label for="email">Email address</Label>
-            <Input
-              id="email"
-              v-model="form.email"
-              type="email"
-              autocomplete="email"
-              required
-              :aria-invalid="Boolean(emailError)"
-              placeholder="dev@utomo.app"
-            />
-          </div>
+        <form class="flex flex-col gap-5" @submit.prevent="submit">
+          <FieldGroup class="gap-4">
+            <Field :data-invalid="Boolean(emailError) || undefined">
+              <FieldLabel for="email">Email address</FieldLabel>
+              <Input
+                id="email"
+                v-model="form.email"
+                type="email"
+                autocomplete="email"
+                autofocus
+                required
+                :aria-invalid="Boolean(emailError)"
+                placeholder="dev@utomo.app"
+              />
+            </Field>
 
-          <div class="flex flex-col gap-1.5">
-            <Label for="password">Password</Label>
-            <Input
-              id="password"
-              v-model="form.password"
-              type="password"
-              autocomplete="current-password"
-              required
-              :aria-invalid="Boolean(passwordError)"
-              placeholder="At least 12 characters"
-            />
-            <p v-if="passwordError" class="text-xs text-destructive">{{ passwordError }}</p>
-          </div>
+            <Field :data-invalid="Boolean(passwordError) || undefined">
+              <FieldLabel for="password">Password</FieldLabel>
+              <div class="relative">
+                <Input
+                  id="password"
+                  v-model="form.password"
+                  :type="showPassword ? 'text' : 'password'"
+                  autocomplete="current-password"
+                  required
+                  :aria-invalid="Boolean(passwordError)"
+                  placeholder="At least 12 characters"
+                  class="pr-9"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  class="absolute top-1/2 right-1 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                  @click="showPassword = !showPassword"
+                >
+                  <EyeOff v-if="showPassword" />
+                  <Eye v-else />
+                </Button>
+              </div>
+              <FieldError v-if="passwordError">{{ passwordError }}</FieldError>
+            </Field>
+          </FieldGroup>
 
           <Button type="submit" :disabled="form.processing" class="w-full">
             <Spinner v-if="form.processing" data-icon="inline-start" />
-            <span>{{ form.processing ? 'Signing in…' : 'Continue with Email' }}</span>
+            <span>{{ form.processing ? 'Signing in…' : 'Sign in' }}</span>
           </Button>
         </form>
 
         <div class="flex items-center gap-3 text-xs text-muted-foreground">
-          <span class="h-px flex-1 bg-border" />
+          <Separator class="flex-1" />
           <span>or</span>
-          <span class="h-px flex-1 bg-border" />
+          <Separator class="flex-1" />
         </div>
 
         <div class="flex flex-col gap-2.5">
@@ -160,9 +179,9 @@ const submit = (): void => {
         </div>
       </CardContent>
 
-      <CardFooter class="justify-center border-t border-border pt-4 text-xs text-muted-foreground">
+      <CardFooter class="justify-center border-t pt-4 text-xs text-muted-foreground">
         <span>Don't have an account?</span>
-        <Link href="/register" class="ml-1 text-foreground underline underline-offset-4">
+        <Link href="/register" class="ml-1 text-foreground link-underline">
           Create account
         </Link>
       </CardFooter>

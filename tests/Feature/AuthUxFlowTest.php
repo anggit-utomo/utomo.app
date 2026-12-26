@@ -57,7 +57,7 @@ it('registers email verification resend route and renders Inertia Auth/VerifyEma
     $payload = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
     expect($payload['component'])->toBe('Auth/VerifyEmail');
     expect($payload['props']['verified'])->toBeFalse();
-    expect($payload['props']['error'])->toBeString()->not->toBe('');
+    expect($payload['props']['error'])->toBe('This verification link is invalid or has expired.');
 });
 
 it('re-renders Auth/Login with 422 and generic error on invalid credentials', function (): void {
@@ -125,4 +125,33 @@ it('clears auth session keys cleanly on logout and redirects to /login', functio
     expect($session->has('principal_id'))->toBeFalse();
     expect($session->has('tenant_id'))->toBeFalse();
     expect($session->has('project_id'))->toBeFalse();
+});
+
+it('re-renders Auth/Register with 422 when passwordConfirmation does not match', function (): void {
+    [$app] = bootAppWithStartedSession();
+
+    /** @var AuthController $controller */
+    $controller = $app->container->get(AuthController::class);
+    $request = new Request(
+        server: [
+            'REQUEST_METHOD' => 'POST',
+            'REQUEST_URI' => '/register',
+            'HTTP_X_INERTIA' => 'true',
+        ],
+    );
+
+    $response = $controller->register(
+        $request,
+        'match@utomo.app',
+        'super-strong-password-123',
+        'Acme',
+        'different-password-123',
+    );
+
+    expect($response->statusCode())->toBe(422);
+    expect($response->headers()['X-Inertia'] ?? null)->toBe('true');
+
+    $payload = json_decode($response->body(), true, 512, JSON_THROW_ON_ERROR);
+    expect($payload['component'])->toBe('Auth/Register');
+    expect($payload['props']['errors']['passwordConfirmation'] ?? null)->toBe('Passwords do not match.');
 });

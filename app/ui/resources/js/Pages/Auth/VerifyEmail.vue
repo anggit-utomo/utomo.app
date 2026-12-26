@@ -22,6 +22,8 @@ const props = withDefaults(
 )
 
 const resending = ref(false)
+const resendSent = ref(false)
+const alreadyVerified = ref(false)
 const resendMessage = ref<string | null>(null)
 const resendError = ref<string | null>(null)
 
@@ -34,9 +36,14 @@ const resend = async (): Promise<void> => {
       method: 'POST',
       headers: csrfHeaders({ Accept: 'application/json' }),
     })
-    const data = res.ok ? ((await res.json().catch(() => ({}))) as { message?: string }) : null
+    const data = res.ok ? ((await res.json().catch(() => ({}))) as { status?: string; message?: string }) : null
     if (res.ok) {
       resendMessage.value = data?.message ?? 'Verification email sent. Check your inbox.'
+      if (data?.status === 'already_verified') {
+        alreadyVerified.value = true
+      } else {
+        resendSent.value = true
+      }
     } else {
       const err = await parseApiError(res, 'Unable to resend verification email.')
       resendError.value = err.message
@@ -51,30 +58,32 @@ const resend = async (): Promise<void> => {
 
 <template>
   <main class="flex min-h-screen items-center justify-center bg-background p-5 sm:p-6">
-    <Card class="w-full max-w-[440px]">
-      <CardHeader class="flex flex-col gap-2">
+    <Card class="w-full max-w-[440px] gap-4">
+      <CardHeader class="flex flex-col gap-1.5">
         <div class="flex items-center gap-2">
-          <CheckCircle2 v-if="props.verified" class="size-5 text-emerald-700" />
-          <AlertTriangle v-else class="size-5 text-destructive" />
           <CardTitle class="text-xl tracking-[-0.01em]">
             {{ props.verified ? 'Email verified' : 'Verification link invalid' }}
           </CardTitle>
+          <CheckCircle2 v-if="props.verified" class="size-5 shrink-0 text-green-700 dark:text-green-300" />
+          <AlertTriangle v-else class="size-5 shrink-0 text-destructive" />
         </div>
         <CardDescription class="text-pretty">
           {{
             props.verified
-              ? 'Your email address is confirmed. You can now claim a Founding 20 slot from your dashboard.'
-              : 'This verification link may have expired or already been used.'
+              ? 'Your email is confirmed. You can return to your dashboard and create your first database.'
+              : props.authenticated
+                ? 'This verification link may have expired or already been used.'
+                : 'This verification link may have expired or already been used. Sign in to request a new one.'
           }}
         </CardDescription>
       </CardHeader>
 
-      <CardContent class="flex flex-col gap-4">
+      <CardContent v-if="(!props.verified && props.error) || resendMessage || resendError" class="flex flex-col gap-3">
         <Alert v-if="!props.verified && props.error" variant="destructive">
           <AlertDescription>{{ props.error }}</AlertDescription>
         </Alert>
 
-        <Alert v-if="resendMessage">
+        <Alert v-if="resendMessage" variant="success">
           <AlertDescription>{{ resendMessage }}</AlertDescription>
         </Alert>
 
@@ -83,16 +92,16 @@ const resend = async (): Promise<void> => {
         </Alert>
       </CardContent>
 
-      <CardFooter class="flex flex-col gap-2 sm:flex-row sm:justify-end">
+      <CardFooter class="flex flex-col gap-2 pt-1 sm:flex-row sm:justify-end">
         <Button
-          v-if="!props.verified && props.authenticated"
+          v-if="!props.verified && props.authenticated && !alreadyVerified"
           variant="outline"
-          :disabled="resending"
+          :disabled="resending || resendSent"
           class="w-full sm:w-auto"
           @click="resend"
         >
           <Spinner v-if="resending" data-icon="inline-start" />
-          <span>{{ resending ? 'Sending…' : 'Resend verification email' }}</span>
+          <span>{{ resending ? 'Sending…' : resendSent ? 'Email sent' : 'Resend verification email' }}</span>
         </Button>
 
         <Button as-child class="w-full sm:w-auto">
